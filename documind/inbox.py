@@ -1,10 +1,11 @@
 """The desk where documents arrive, wait for a person, and get booked.
 
-    new  ->  booked      every check said yes, nobody had to type anything
-         ->  waiting     Petra corrects, approves or rejects  ->  booked or rejected
+    new  ->  booked      only invoices: every check said yes, nobody had to type anything
+         ->  waiting     Petra corrects, approves or rejects  ->  booked, approved or rejected
 
 "Booked" means: written into the accounting system (simulated by the table bookings).
-There is only ONE function that books, _book(), and the database refuses the same invoice twice.
+There is only ONE function that finishes a document, _finish(). What it does for an invoice, a
+contract or an ID card is written in documind/kinds.py.
 """
 
 import hashlib
@@ -15,13 +16,13 @@ from pathlib import Path
 
 import psycopg
 from psycopg.types.json import Jsonb
+from pydantic import BaseModel
 
 from .ai import MessageRefused
-from .checks import Check, check_invoice, is_printed, is_ready, to_values
-from .invoice import Invoice
+from .checks import Check, is_printed, is_ready
+from .kinds import KINDS, Kind, Refused, recognise
 from .pdf import CannotRead
-from .reading import find_fields, open_page
-from .records import A_PERSON_MAY_ALLOW, check_records, find_order, find_supplier, number_key
+from .reading import open_page
 
 ROBOT = "DocuMind"  # the name in the list of decisions when no person was needed
 
@@ -36,7 +37,8 @@ class Document:
     file_name: str
     status: str
     page_text: str | None
-    invoice: Invoice | None
+    kind: Kind | None
+    form: BaseModel | None                   # an Invoice, a Contract or an IdCard
     checks: list[Check]
     problem: str | None
     is_picture: bool = False
@@ -64,21 +66,24 @@ def add(conn, path: str | Path, connect: Callable) -> tuple[Document, bool]:
     if find(conn, id_).status != "new":
         return find(conn, id_), True
 
-    page = invoice = problem = None
+    page = kind = form = problem = None
     try:
         page = open_page(path)
-        invoice = find_fields(page, connect)
+        kind = recognise(page, connect)
+        form = kind.read(page, connect)
     except (CannotRead, MessageRefused) as error:
         problem = str(error)
-    with conn.transaction():
-        # "AND status": if two programs read the same file, only the first one goes on.
-        mine = conn.execute(
-            "UPDATE documents SET status = 'waiting', page_text = %s, is_picture = %s, invoice = %s,"
-            " problem = %s"
-            " WHERE id = %s AND status = 'new' RETURNING id",
-            (page and page.text, bool(page and page.is_picture), Jsonb(invoice.model_dump()) if invoice else None, problem, id_)).fetchone()
-    if mine and invoice:
-        _check_and_book(conn, id_, ROBOT, "every check said yes")
+    except Refused as error:
+        conn.execute("DELETE FROM documents WHERE id = %s AND status = 'new'", (id_,))
+        raise NotPossible(str(error)) from error
+    # "AND status": if two programs read the same file, only the first one goes on.
+    mine = conn.execute(
+        "UPDATE documents SET status = 'waiting', page_text = %s, is_picture = %s, kind = %s, form = %s, problem = %s"
+        " WHERE id = %s AND status = 'new' RETURNING id",
+        (page and page.text, bool(page and page.is_picture), kind and kind.name,
+         Jsonb(form.model_dump()) if form else None, problem, id_)).fetchone()
+    if mine and form:
+        _check_and_finish(conn, id_, ROBOT, "every check said yes")
     return find(conn, id_), False
 
 
@@ -92,62 +97,64 @@ def correct(conn, id_: int, name: str, value: str | None, who: str) -> Document:
     the person's word counts, and it is written down who said it.
     """
     document = _waiting(conn, id_)
-    if document.invoice is None:
+    if document.form is None:
         raise NotPossible(f"There are no fields to correct. {document.problem}")
     try:
-        invoice = document.invoice.corrected(name, value)
+        form = document.form.corrected(name, value)
     except KeyError:
-        raise NotPossible(f'There is no field "{name}". Fields: {", ".join(document.invoice.fields())}') from None
-    old, new = document.invoice.fields()[name], invoice.fields()[name]  # new: without extra spaces
+        raise NotPossible(f'There is no field "{name}". Fields: {", ".join(document.form.fields())}') from None
+    old, new = document.form.fields()[name], form.fields()[name]  # new: without extra spaces
     if new and not document.is_picture and not is_printed(name, new, document.page_text):
-        raise NotPossible(f'"{new}" is not printed on the page. If the supplier made the mistake, reject the'
-                          " invoice and ask for a new one.")
+        raise NotPossible(f'"{new}" is not printed on the page. If the other side made the mistake, reject the'
+                          " document and ask for a new one.")
     with conn.transaction():
         _lock(conn, id_)
-        confirmed = sorted(document.confirmed | {name}) if document.is_picture else []
-        conn.execute("UPDATE documents SET invoice = %s, confirmed = %s WHERE id = %s",
-                     (Jsonb(invoice.model_dump()), Jsonb(confirmed), id_))
-        _note(conn, id_, who, "correct", f"{name}: {old or '-'} -> {new or '-'}")
-    _check_and_book(conn, id_, who, "every check said yes after the correction")
+        conn.execute("UPDATE documents SET form = %s, confirmed = %s WHERE id = %s",
+                     (Jsonb(form.model_dump()), Jsonb(sorted(document.confirmed | {name})), id_))
+        # The notes are kept for years, so nothing personal from an ID card may be in them.
+        _note(conn, id_, who, "correct", name if document.kind.private else f"{name}: {old or '-'} -> {new or '-'}")
+    _check_and_finish(conn, id_, who, "every check said yes after the correction")
     return find(conn, id_)
 
 
 def approve(conn, id_: int, reason: str, who: str) -> Document:
-    """Book it although we didn't order it like this. Wrong sums or accounts can't be approved."""
+    """A person says yes. Which checks they may overrule depends on the kind of document."""
     _needs_reason(reason)
     document = _waiting(conn, id_)
-    if document.invoice is None:
-        raise NotPossible(f"There is nothing to book. {document.problem}")
+    if document.form is None:
+        raise NotPossible(f"There is nothing to approve. {document.problem}")
     checks = _check(conn, document)
-    in_the_way = [check for check in checks if check.ok is not True and check.name not in A_PERSON_MAY_ALLOW]
+    in_the_way = [check for check in checks if check.ok is not True and check.name not in document.kind.may_allow]
     if in_the_way:
         raise NotPossible("This can't be approved. " + "; ".join(
             f"{check.name}: {check.problem or 'could not be checked'}" for check in in_the_way))
-    if not _book(conn, document, checks, who, "approve", reason):
+    if not _finish(conn, document, who, "approve", reason):
         raise NotPossible("This invoice was already booked.")
     return find(conn, id_)
 
 
 def reject(conn, id_: int, reason: str, who: str) -> Document:
     _needs_reason(reason)
-    _waiting(conn, id_)
+    document = _waiting(conn, id_)
     with conn.transaction():
         _lock(conn, id_)
         conn.execute("UPDATE documents SET status = 'rejected' WHERE id = %s", (id_,))
         _note(conn, id_, who, "reject", reason)
+        _forget(conn, document)
     return find(conn, id_)
 
 
 # --- looking things up
 
 def find(conn, id_: int) -> Document:
-    row = conn.execute("SELECT id, file_name, status, page_text, invoice, checks, problem,"
+    row = conn.execute("SELECT id, file_name, status, page_text, kind, form, checks, problem,"
                        " is_picture, confirmed"
                        " FROM documents WHERE id = %s", (id_,)).fetchone()
     if row is None:
         raise NotPossible(f"There is no document {id_}.")
-    *start, invoice, checks, problem, is_picture, confirmed = row
-    return Document(*start, Invoice.model_validate(invoice) if invoice else None,
+    *start, kind, form, checks, problem, is_picture, confirmed = row
+    kind = KINDS.get(kind)
+    return Document(*start, kind, kind.form.model_validate(form) if form else None,
                     [Check(**{**check, "fields": tuple(check["fields"])}) for check in checks],
                     problem, is_picture, frozenset(confirmed))
 
@@ -165,49 +172,53 @@ def decisions(conn, id_: int) -> list[tuple]:
 
 def bookings(conn) -> list[tuple]:
     return conn.execute(
-        "SELECT b.document_id, s.name, d.invoice ->> 'invoice_number', b.order_reference, b.total, b.due_date"
+        "SELECT b.document_id, s.name, d.form ->> 'invoice_number', b.order_reference, b.total, b.due_date"
         " FROM bookings b JOIN suppliers s ON s.id = b.supplier_id JOIN documents d ON d.id = b.document_id"
         " ORDER BY b.booked_at, b.document_id").fetchall()
+
+
+def deadlines(conn) -> list[tuple]:
+    """Our contracts, the most urgent one first."""
+    return conn.execute("SELECT cancel_by, document_id, provider, monthly_price, ends, renewal FROM contracts"
+                        " ORDER BY cancel_by").fetchall()
 
 
 # --- inside
 
 def _check(conn, document: Document) -> list[Check]:
-    """Both kinds of checks, always fresh: since the last time, a twin may have been booked."""
-    checks = check_invoice(document.invoice, document.page_text, is_picture=document.is_picture,
-                           confirmed=document.confirmed)
-    checks += check_records(conn, document.invoice, document.id)
+    """Always fresh: since the last time, a twin of this invoice may have been booked."""
+    checks = document.kind.check(conn, document)
     conn.execute("UPDATE documents SET checks = %s WHERE id = %s",
                  (Jsonb(json.loads(json.dumps([asdict(check) for check in checks]))), document.id))
     return checks
 
 
-def _check_and_book(conn, id_: int, who: str, note: str):
+def _check_and_finish(conn, id_: int, who: str, note: str):
     document = find(conn, id_)
-    checks = _check(conn, document)
-    if is_ready(checks) and not _book(conn, document, checks, who, "book", note):
+    ready = is_ready(_check(conn, document))
+    if ready and document.kind.alone and not _finish(conn, document, who, "book", note):
         _check(conn, document)  # a twin was faster: show that in the checks
 
 
-def _book(conn, document: Document, checks: list[Check], who: str, action: str, note: str) -> bool:
-    """Write the invoice into the accounting system, exactly once. False: it is already there."""
-    invoice, (values, _) = document.invoice, to_values(document.invoice.fields())
-    supplier_id, _ = find_supplier(conn, invoice)
-    order = find_order(conn, invoice, supplier_id)
+def _finish(conn, document: Document, who: str, action: str, note: str) -> bool:
+    """Write the result where it belongs, exactly once. False: this invoice is already booked."""
     try:
-        with conn.transaction():  # booking, status and note: all of them or none
-            _lock(conn, document.id, unchanged=invoice)
-            conn.execute(
-                "INSERT INTO bookings (document_id, supplier_id, invoice_number, order_reference, invoice_date,"
-                " due_date, net_total, vat_amount, total, iban) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
-                (document.id, supplier_id, number_key(invoice.invoice_number), order and order[0],
-                 values["invoice date"], values.get("due date"), values["net total"], values["vat amount"],
-                 values["total"], invoice.iban))
-            conn.execute("UPDATE documents SET status = 'booked' WHERE id = %s", (document.id,))
+        with conn.transaction():  # result, status and note: all of them or none
+            _lock(conn, document.id, unchanged=document)
+            document.kind.finish(conn, document, who)
+            conn.execute("UPDATE documents SET status = %s WHERE id = %s", (document.kind.done, document.id))
             _note(conn, document.id, who, action, note)
+            _forget(conn, document)
     except psycopg.errors.UniqueViolation:
         return False
     return True
+
+
+def _forget(conn, document: Document):
+    """ID cards: after the decision, delete the picture and everything that was read from it."""
+    if document.kind and document.kind.private:
+        conn.execute("UPDATE documents SET file = NULL, file_name = '(deleted ID card)', page_text = NULL,"
+                     " form = NULL, checks = '[]', confirmed = '[]' WHERE id = %s", (document.id,))
 
 
 def _waiting(conn, id_: int) -> Document:
@@ -218,10 +229,10 @@ def _waiting(conn, id_: int) -> Document:
     return document
 
 
-def _lock(conn, id_: int, unchanged: Invoice | None = None):
+def _lock(conn, id_: int, unchanged: Document | None = None):
     """Hold the document until the transaction ends, so two people can't decide at the same time."""
-    status, invoice = conn.execute("SELECT status, invoice FROM documents WHERE id = %s FOR UPDATE", (id_,)).fetchone()
-    if status != "waiting" or (unchanged and Invoice.model_validate(invoice) != unchanged):
+    status, form = conn.execute("SELECT status, form FROM documents WHERE id = %s FOR UPDATE", (id_,)).fetchone()
+    if status != "waiting" or (unchanged and form != unchanged.form.model_dump()):
         raise NotPossible(f"Somebody else just changed document {id_}. Look at it again.")
 
 

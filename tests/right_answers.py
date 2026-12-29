@@ -91,3 +91,33 @@ PERFECT["lamps_photo_stain.jpg"] = {
 
 def perfect(file: str) -> dict:
     return copy.deepcopy(PERFECT[file])
+
+PARTIES = "This agreement is made between {} (the provider) and OakRoom Furniture (the customer)."
+
+
+def clause(value, sentence=None):
+    return {"value": value, "sentence": sentence}
+
+
+CLEANING = PARTIES.format("Kessler Cleaning Supplies")
+COPIER = PARTIES.format("Nordkopia Office Rental")
+PERFECT["cleaning.pdf"] = {
+    "provider": clause("Kessler Cleaning Supplies", CLEANING), "customer": clause("OakRoom Furniture", CLEANING),
+    "start_date": clause("1 February 2027", "The agreement starts on 1 February 2027."),
+    "term": clause("12 months", "It runs for 12 months."),
+    "notice_period": clause("1 month", "Either party can cancel in writing with a notice of 1 month before the end of the term."),
+    "renewal": clause("12 months", "If nobody cancels, the agreement renews itself by 12 months."),
+    "monthly_price": clause("480.00 EUR", "The customer pays 480.00 EUR per month plus VAT."),
+    "yearly_increase": clause(None), "penalty": clause(None), "exclusivity": None}
+PERFECT["copier.pdf"] = {
+    "provider": clause("Nordkopia Office Rental", COPIER), "customer": clause("OakRoom Furniture", COPIER),
+    "start_date": clause("1 January 2027", "The rental starts on 1 January 2027."),
+    "term": clause("60 months", "The agreement runs for 60 months."),
+    "notice_period": clause("6 months", "The agreement can be cancelled in writing with a notice of 6 months before the end of the term."),
+    "renewal": clause("24 months", "Without cancellation it renews itself by 24 months each time."),
+    "monthly_price": clause("189.00 EUR", "The customer pays 189.00 EUR per month plus VAT."),
+    "yearly_increase": clause("8 %", "The monthly price increases by 8 % on 1 January of every year."),
+    "penalty": clause("90 % of all remaining monthly prices", "If the customer wants to end the agreement early, "
+                      "it pays a compensation of 90 % of all remaining monthly prices."),
+    "exclusivity": clause("printers and copiers", "During the term, the customer rents printers and copiers "
+                          "exclusively from the provider.")}

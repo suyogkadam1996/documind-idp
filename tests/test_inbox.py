@@ -143,7 +143,7 @@ def test_the_suppliers_own_mistake_cannot_be_corrected(conn):
     add(conn, "fabrics_wrong_total.pdf")
     with pytest.raises(NotPossible, match="not printed"):
         inbox.correct(conn, 2001, "total", "909.16", "Petra")
-    assert inbox.find(conn, 2001).invoice.total == "990.16"
+    assert inbox.find(conn, 2001).form.total == "990.16"
     with pytest.raises(NotPossible, match="no field"):
         inbox.correct(conn, 2001, "colour", "red", "Petra")
 

@@ -4,9 +4,10 @@
     python scripts/documents.py list                               everything, waiting ones first
     python scripts/documents.py show 2002                          one document with all checks
     python scripts/documents.py correct 2002 "due date" "20.01.2027"  the AI misread a field
-    python scripts/documents.py approve 2002 "agreed by phone"     book it anyway
-    python scripts/documents.py reject 2002 "wrong total"          don't book it
+    python scripts/documents.py approve 2002 "agreed by phone"     accept it
+    python scripts/documents.py reject 2002 "wrong total"          don't accept it
     python scripts/documents.py booked                             what is in the accounting system
+    python scripts/documents.py deadlines                          contracts: the last day to cancel
 """
 
 import argparse
@@ -32,6 +33,7 @@ def main() -> int:
     commands.add_parser("add").add_argument("files", nargs="+")
     commands.add_parser("list")
     commands.add_parser("booked")
+    commands.add_parser("deadlines")
     commands.add_parser("show").add_argument("number", type=int)
     fix = commands.add_parser("correct")
     fix.add_argument("number", type=int)
@@ -74,6 +76,10 @@ def run(conn, options) -> int:
         for id_, supplier, number, order, total, due in rows:
             print(f"{id_}  {supplier:<28} {number:<14} {order or 'no order':<11} {total:>10} EUR   pay by {due or '-'}")
         print(f"{len(rows)} invoices booked, {sum(row[4] for row in rows)} EUR")
+    elif options.command == "deadlines":
+        for cancel_by, id_, provider, price, ends, renewal in inbox.deadlines(conn):
+            then = f"or it renews by {renewal}" if renewal else f"it ends on {ends} anyway"
+            print(f"cancel by {cancel_by}  {id_}  {provider:<28} {price:>9} EUR a month   {then}")
     elif options.command == "show":
         show(conn, inbox.find(conn, options.number))
     else:
@@ -88,23 +94,28 @@ def run(conn, options) -> int:
 
 def line(document):
     """One document in one line, and below it the reasons why it waits."""
-    print(f"{document.id}  {document.status.upper():<9} {document.file_name}")
+    kind = document.kind.name if document.kind else "?"
+    print(f"{document.id}  {document.status.upper():<9} {kind:<9} {document.file_name}")
     if document.status == "waiting":
         for why in [document.problem] if document.problem else reasons(document):
             print(f"        - {why}")
 
 
 def reasons(document) -> list[str]:
-    return [f"{check.name}: NO, {check.problem}" for check in document.checks if check.ok is False]
+    found = [f"{check.name}: NO, {check.problem}" for check in document.checks if check.ok is False]
+    return found or ["All checks said yes. A person must decide."]
 
 
 def show(conn, document):
     line(document)
-    if document.invoice:
+    if document.form:
         marked = look_at(document.checks)
         print("\nFields (>> = look here)")
-        for name, value in document.invoice.fields().items():
+        for name, value in document.form.fields().items():
             print(f"   {'>>' if name in marked else '  '} {name:<22} {value or '-'}")
+        for name, clause in getattr(document.form, "clauses", dict)().items():
+            if name in marked and clause.sentence:
+                print(f'\n   {name}, in the contract: "{clause.sentence}"')
         print("\nChecks")
         for check in document.checks:
             print(f"   [{MARKS[check.ok]}] {check.name}" + (f": {check.problem}" if check.problem else ""))

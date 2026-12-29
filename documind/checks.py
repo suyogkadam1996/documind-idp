@@ -42,7 +42,7 @@ def check_invoice(invoice: Invoice, page_text: str, today: date | None = None, *
     return [
         _everything_is_there(invoice, fields),
         _on_the_page(fields, page_text, is_picture, confirmed),
-        _result("Numbers and dates are readable", unreadable),
+        make_result("Numbers and dates are readable", unreadable),
         _lines_multiply(invoice, values),
         _lines_add_up(invoice, values),
         _vat_is_right(values),
@@ -62,7 +62,7 @@ def look_at(checks: list[Check]) -> list[str]:
     return list(dict.fromkeys(field for check in checks for field in check.fields))
 
 
-def _result(name: str, problems: dict[str, str]) -> Check:
+def make_result(name: str, problems: dict[str, str]) -> Check:
     """problems: field -> what is wrong with it"""
     return Check(name, not problems, "; ".join(problems.values()), tuple(problems))
 
@@ -89,7 +89,7 @@ def _everything_is_there(invoice: Invoice, fields: dict) -> Check:
     missing = {name: f"{name} is missing" for name in needed if fields[name] is None}
     if not invoice.lines:
         missing["lines"] = "no lines were found"
-    return _result("Everything needed is there", missing)
+    return make_result("Everything needed is there", missing)
 
 
 def _on_the_page(fields: dict, page_text: str, is_picture: bool, confirmed: frozenset[str]) -> Check:
@@ -104,7 +104,7 @@ def _on_the_page(fields: dict, page_text: str, is_picture: bool, confirmed: froz
                 for name, text in fields.items()
                 if text is not None and name not in confirmed and not is_printed(name, text, page_text)
                 and not (is_picture and name.endswith(NAMES_OF_GOODS))}
-    return _result(title, problems)
+    return make_result(title, problems)
 
 
 def is_printed(name: str, text: str, page_text: str) -> bool:
@@ -178,7 +178,7 @@ def _bank_account(fields: dict) -> Check:
         return Check(name, None)
     if iban_is_real(fields["iban"]):
         return Check(name, True)
-    return Check(name, False, "the checksum inside the IBAN doesn't fit", ("iban",))
+    return Check(name, False, "the length or the checksum inside the IBAN doesn't fit", ("iban",))
 
 
 def _dates_make_sense(values: dict, today: date) -> Check:
@@ -200,7 +200,7 @@ def _for_us_in_euros(fields: dict) -> Check:
         problems["currency"] = f'the currency is "{fields["currency"]}", not euros'
     if not problems and not (fields["customer"] and fields["currency"]):
         return Check("The invoice is for us, in euros", None)
-    return _result("The invoice is for us, in euros", problems)
+    return make_result("The invoice is for us, in euros", problems)
 
 
 def _cents(amount: Decimal) -> Decimal:

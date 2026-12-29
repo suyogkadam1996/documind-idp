@@ -1,0 +1,6 @@
+rule,most
+term in months,24
+notice in months,3
+renewal in months,12
+yearly increase in percent,3
+monthly price in euros,1000

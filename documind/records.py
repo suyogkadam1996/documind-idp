@@ -29,7 +29,7 @@ A_PERSON_MAY_ALLOW = {ORDER, AMOUNT, SECOND}
 
 
 def prepare(conn: psycopg.Connection, folder: Path = FILES):
-    """Create the tables and load our suppliers and orders. All or nothing."""
+    """Create the tables and load everything we know from the CSV files. All or nothing."""
     with conn.transaction():
         for file in sorted((PROJECT / "db").glob("*.sql")):
             conn.execute(file.read_text(encoding="utf-8"))
@@ -42,6 +42,12 @@ def prepare(conn: psycopg.Connection, folder: Path = FILES):
                 " (SELECT id FROM suppliers WHERE name = %(supplier)s), %(net_total)s)"
                 " ON CONFLICT (our_reference) DO UPDATE SET net_total = excluded.net_total,"
                 " supplier_order_no = excluded.supplier_order_no, supplier_id = excluded.supplier_id", row)
+        for row in _rows(folder / "contract_rules.csv"):
+            conn.execute("INSERT INTO contract_rules VALUES (%(rule)s, %(most)s)"
+                         " ON CONFLICT (rule) DO UPDATE SET most = excluded.most", row)
+        for row in _rows(folder / "applicants.csv"):
+            conn.execute("INSERT INTO applicants (name, birth_date, company) VALUES (%(name)s, %(birth_date)s,"
+                         " %(company)s) ON CONFLICT (name, birth_date) DO UPDATE SET company = excluded.company", row)
 
 
 def _rows(file: Path) -> list[dict]:
@@ -90,8 +96,8 @@ def _bank(invoice: Invoice, known_iban: str) -> Check:
         return Check(BANK, None)
     if squeeze(invoice.iban, "") == squeeze(known_iban, ""):
         return Check(BANK, True)
-    return Check(BANK, False, f"we always pay to {known_iban}. Call the supplier on the number you already have,"
-                              " never on a number from this invoice", ("iban",))
+    return Check(BANK, False, f"we always pay to {known_iban}. First look if it was read correctly. If yes, call the"
+                              " supplier on the number you already have, never on a number from this invoice", ("iban",))
 
 
 def _not_booked(conn, invoice: Invoice, supplier_id: int, document_id: int) -> Check:
@@ -127,3 +133,24 @@ def _order(conn, invoice: Invoice, supplier_id: int, document_id: int) -> list[C
     second = Check(SECOND, True) if other is None else Check(
         SECOND, False, f"{reference} was already invoiced with document {other[0]}", ("order number",))
     return [Check(ORDER, True), amount, second]
+
+
+def book(conn, document_id: int, invoice: Invoice):
+    """Write the invoice into the accounting system. The database refuses the same invoice twice."""
+    values, _ = to_values(invoice.fields())
+    supplier_id, _ = find_supplier(conn, invoice)
+    order = find_order(conn, invoice, supplier_id)
+    conn.execute(
+        "INSERT INTO bookings (document_id, supplier_id, invoice_number, order_reference, invoice_date,"
+        " due_date, net_total, vat_amount, total, iban) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+        (document_id, supplier_id, number_key(invoice.invoice_number), order and order[0],
+         values["invoice date"], values.get("due date"), values["net total"], values["vat amount"],
+         values["total"], invoice.iban))
+
+
+def contract_limits(conn) -> dict:
+    return dict(conn.execute("SELECT rule, most FROM contract_rules").fetchall())
+
+
+def applicants(conn) -> list[tuple]:
+    return conn.execute("SELECT id, name, birth_date, company FROM applicants").fetchall()

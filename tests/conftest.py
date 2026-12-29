@@ -24,6 +24,6 @@ def database_url():
 def conn(database_url):
     """Our records are there, but no document has arrived yet."""
     with psycopg.connect(database_url, autocommit=True) as conn:
-        conn.execute("TRUNCATE documents, decisions, bookings RESTART IDENTITY")
+        conn.execute("TRUNCATE documents, decisions, bookings, contracts, id_checks RESTART IDENTITY")
         prepare(conn)
         yield conn

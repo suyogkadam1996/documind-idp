@@ -167,9 +167,9 @@ def higher_price():
 
 # --- scans and photos. The random numbers have a fixed start, so the pictures are always the same.
 
-def picture_of(name: str) -> np.ndarray:
+def picture_of(name: str | Path, resolution=150) -> np.ndarray:
     with pdfplumber.open(FOLDER / name) as pdf:
-        return np.asarray(pdf.pages[0].to_image(resolution=150).original.convert("RGB"))
+        return np.asarray(pdf.pages[0].to_image(resolution=resolution).original.convert("RGB"))
 
 
 def scan(source="brettner.pdf", name="brettner_scan.pdf"):
@@ -182,12 +182,13 @@ def scan(source="brettner.pdf", name="brettner_scan.pdf"):
     c.save()
 
 
-def phone_photo(source: str, name: str, blur=0.7, stain: tuple | None = None):
+def phone_photo(source: str | Path, name: str | Path, blur=0.7, stain: tuple | None = None,
+                resolution=150):
     """The paper lies on a table: seen from the side, with a shadow and noise."""
-    paper = picture_of(source).copy()
+    paper = picture_of(source, resolution).copy()
     height, width = paper.shape[:2]
     if stain:  # coffee, at (x, y, size) in points of the page
-        x, y, size = (round(value * 150 / 72) for value in stain)
+        x, y, size = (round(value * resolution / 72) for value in stain)
         spot = np.zeros((height, width))
         cv2.ellipse(spot, (x, y), (size, round(size * 0.7)), 15, 0, 360, 1, -1)
         spot = cv2.GaussianBlur(spot, (0, 0), 4)[:, :, None]

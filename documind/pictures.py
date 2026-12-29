@@ -11,7 +11,10 @@ is free, and needs no internet.
 
 import io
 import logging
+import os
 import re
+import sys
+from contextlib import contextmanager
 from functools import lru_cache
 from pathlib import Path
 
@@ -52,18 +55,34 @@ def as_jpeg(picture: Image.Image) -> bytes:
     return file.getvalue()
 
 
+@contextmanager
+def _quiet():
+    """The library below Reader 2 prints a harmless warning about the hardware, past Python."""
+    sys.stderr.flush()
+    normal, nowhere = os.dup(2), os.open(os.devnull, os.O_WRONLY)
+    try:
+        os.dup2(nowhere, 2)
+        yield
+    finally:
+        os.dup2(normal, 2)
+        os.close(normal)
+        os.close(nowhere)
+
+
 @lru_cache(maxsize=1)
 def _reader_2():
-    from rapidocr import RapidOCR  # slow to load, so only when a picture really arrives
-    logging.getLogger("RapidOCR").setLevel(logging.ERROR)
-    return RapidOCR(params={"Global.log_level": "error"})
+    with _quiet():
+        from rapidocr import RapidOCR  # slow to load, so only when a picture really arrives
+        logging.getLogger("RapidOCR").setLevel(logging.ERROR)
+        return RapidOCR(params={"Global.log_level": "error"})
 
 
 def recognise_text(pictures: list[Image.Image]) -> str:
     """Reader 2. One line for each piece of text it finds on the pictures."""
     lines = []
     for number, picture in enumerate(pictures, start=1):
-        found = _reader_2()(np.asarray(picture)[:, :, ::-1])  # it wants blue-green-red, not red-green-blue
+        # use_cls=False: don't guess for each line if it is upside down. That once turned a good line.
+        found = _reader_2()(np.asarray(picture)[:, :, ::-1], use_cls=False)
         page = [text for text, sure in zip(found.txts or (), found.scores or ()) if sure >= SURE_ENOUGH]
         if len("".join(page)) < FEWEST_LETTERS:
             raise CannotRead(f"Picture {number} can't be read. It is too blurry, too dark or empty.")

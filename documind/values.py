@@ -72,12 +72,20 @@ def day(text: str) -> date:
     raise Unclear(f'"{text}" is not a date')
 
 
+# How many signs an IBAN has. Countries that are not in this list go to a person.
+IBAN_LENGTH = {"AT": 20, "BE": 16, "BG": 22, "CH": 21, "CY": 28, "CZ": 24, "DE": 22, "DK": 18, "EE": 20, "ES": 24,
+               "FI": 18, "FR": 27, "GB": 22, "GR": 27, "HR": 21, "HU": 28, "IE": 22, "IS": 26, "IT": 27, "LI": 21,
+               "LT": 20, "LU": 20, "LV": 21, "MC": 27, "MT": 31, "NL": 18, "NO": 15, "PL": 28, "PT": 25, "RO": 24,
+               "SE": 24, "SI": 19, "SK": 24, "SM": 27}
+
+
 def iban_is_real(text: str) -> bool:
     """Every IBAN has a checksum: moved around and read as one number, it leaves 1 when divided by 97.
 
-    This finds typing mistakes. It does NOT tell us whose account it is.
+    The length must be checked too: one zero too many at the front doesn't change the number, so the
+    checksum still fits. An AI really made this mistake. None of this tells us whose account it is.
     """
     iban = re.sub(r"\s", "", text).upper()
-    if not re.fullmatch(r"[A-Z]{2}\d{2}[A-Z0-9]{11,30}", iban):
+    if not re.fullmatch(r"[A-Z]{2}\d{2}[A-Z0-9]+", iban) or len(iban) != IBAN_LENGTH.get(iban[:2]):
         return False
     return int("".join(str(int(letter, 36)) for letter in iban[4:] + iban[:4])) % 97 == 1
