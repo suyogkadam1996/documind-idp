@@ -1,0 +1,16 @@
+// The recipe for the cloud computer: GitHub Codespaces reads this and sets everything up.
+{
+  "name": "DocuMind",
+  "dockerComposeFile": "docker-compose.yml",
+  "service": "app",
+  "workspaceFolder": "/workspaces/${localWorkspaceFolderBasename}",
+  "forwardPorts": [8000, 8501],
+  "portsAttributes": {
+    "8000": { "label": "Sentinel (AI gateway)", "onAutoForward": "silent" },
+    "8501": { "label": "DocuMind web app", "onAutoForward": "openBrowser" }
+  },
+  "postCreateCommand": "pip install -r requirements.txt",
+  "customizations": {
+    "vscode": { "extensions": ["ms-python.python", "ms-python.vscode-pylance", "tomoki1207.pdf"] }
+  }
+}
