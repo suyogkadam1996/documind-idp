@@ -3,6 +3,7 @@
     invoice    AI copies, code checks, booked without a person if everything fits
     contract   AI copies terms and sentences, code compares with our rules, a person always decides
     id card    no AI at all, a person always decides, then the picture is deleted
+    claim      AI judges the pictures without knowing the message, a person always decides
 
 A new kind of document needs a form, checks, and one entry at the end of this file.
 """
@@ -14,9 +15,10 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from . import contract, id_card, records
+from . import claim, contract, id_card, records
 from .ai import ask_for_data
 from .checks import Check, check_invoice
+from .claim import Claim
 from .contract import Contract
 from .id_card import IdCard
 from .invoice import Invoice
@@ -46,6 +48,7 @@ class Kind:
     done: str             # the status after that
     alone: bool = False   # may it be finished without a person?
     private: bool = False # personal data: delete everything after the decision
+    outlook: Callable = lambda conn, document: None  # what an approval would mean, in one sentence
 
 
 class _Answer(BaseModel):
@@ -54,8 +57,10 @@ class _Answer(BaseModel):
 
 def recognise(page: Page, connect: Callable) -> Kind:
     """ID cards are recognised first and by code, so their text never reaches an AI."""
-    if id_card.is_id_card(page.text):
+    if id_card.is_id_card(page.text) and not page.mail:
         return ID_CARD
+    if page.mail:
+        return CLAIM
     text = page.text.lower()
     looks_like_invoice = bool(re.search(r"\b(invoice|rechnung)\b", text))
     looks_like_contract = bool(re.search(r"\b(agreement|contract|vertrag)\b", text))
@@ -101,11 +106,42 @@ def _check_id_card(conn, document) -> list[Check]:
     return id_card.check_id_card(document.form, document.page_text, records.applicants(conn))
 
 
+# --- damage claim
+
+def _read_claim(page: Page, connect: Callable) -> Claim:
+    def refuse(text: str):
+        if id_card.is_id_card(text):
+            raise Refused("An ID card is attached. It must not go to an AI, so the email was not kept.")
+    return claim.read_claim(connect, page.mail, refuse)
+
+
+def _check_claim(conn, document) -> list[Check]:
+    return claim.check_claim(document.form, document.page_text, records.known_about_claim(conn, document.form, document.id))
+
+
+def _refund(conn, document) -> str | None:
+    amount = claim.refund(document.form, records.sales_order(conn, document.form.order_number))
+    return amount and f"If you approve it, {amount} EUR go back to the customer (with VAT, from our own price)."
+
+
+def _cancel_by(conn, document) -> str | None:
+    values, _ = contract.to_values(document.form)
+    if {"start date", "term", "notice period"} <= values.keys():
+        ends, cancel_by = contract.important_dates(values["start date"], values["term"], values["notice period"])
+        return f"It ends on {ends}. The last day to cancel is {cancel_by}."
+    return None
+
+
 INVOICE = Kind("invoice", Invoice, find_fields, _check_invoice, frozenset(records.A_PERSON_MAY_ALLOW),
                lambda conn, document, who: records.book(conn, document.id, document.form), "booked", alone=True)
 CONTRACT = Kind("contract", Contract, _read_contract, _check_contract, frozenset(contract.A_PERSON_MAY_ALLOW),
-                lambda conn, document, who: contract.register(conn, document.id, document.form), "approved")
+                lambda conn, document, who: contract.register(conn, document.id, document.form), "approved",
+                outlook=_cancel_by)
 ID_CARD = Kind("id card", IdCard, _read_id_card, _check_id_card, frozenset(),
                lambda conn, document, who: id_card.register(conn, document.id, document.form, who,
                                                             records.applicants(conn)), "approved", private=True)
-KINDS = {kind.name: kind for kind in (INVOICE, CONTRACT, ID_CARD)}
+CLAIM = Kind("claim", Claim, _read_claim, _check_claim, frozenset(claim.A_PERSON_MAY_ALLOW),
+             lambda conn, document, who: claim.register(conn, document.id, document.form,
+                                                        records.sales_order(conn, document.form.order_number)),
+             "approved", outlook=_refund)
+KINDS = {kind.name: kind for kind in (INVOICE, CONTRACT, ID_CARD, CLAIM)}

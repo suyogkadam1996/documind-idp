@@ -7,8 +7,8 @@ typing. A person decides about the rest.
 Built for the accounts team of **OakRoom Furniture**, a fictional shop. All companies and documents
 are made up.
 
-> In development. Working today: invoices (PDF, scan, phone photo), contracts (PDF) and ID cards,
-> from arrival to the decision.
+> In development. Working today: invoices (PDF, scan, phone photo), contracts (PDF), ID cards
+> and damage claims (email with photos, videos and screenshots), from arrival to the decision.
 
 ## Run it
 
@@ -34,3 +34,4 @@ python scripts/documents.py list
 - [ADR 0003](docs/decisions/0003-two-readers-for-pictures.md): two readers for scans and photos
 - [ADR 0004](docs/decisions/0004-contracts.md): contracts, and clauses the AI overlooks
 - [ADR 0005](docs/decisions/0005-id-cards-without-ai.md): ID cards without an AI
+- [ADR 0006](docs/decisions/0006-damage-claims.md): damage claims with photos and videos

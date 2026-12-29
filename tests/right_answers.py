@@ -121,3 +121,38 @@ PERFECT["copier.pdf"] = {
                       "it pays a compensation of 90 % of all remaining monthly prices."),
     "exclusivity": clause("printers and copiers", "During the term, the customer rents printers and copiers "
                           "exclusively from the provider.")}
+
+
+def seen(goods="chair", damage="none", damaged_pieces=0, what=""):
+    return {"goods": goods, "damage": damage, "damaged_pieces": damaged_pieces, "what": what}
+
+
+# What a perfect AI answers, question after question: the message, the pictures, the screenshot.
+LEG = seen(damage="broken", damaged_pieces=1, what="one front leg is snapped off")
+SLAT = seen(damage="broken", damaged_pieces=1, what="the middle bar of the backrest is snapped")
+CLAIMS = {
+    "hotel.eml": [
+        {"order_number": "SO-1003", "damaged_pieces": "one", "damage": "broken",
+         "sentence": "Unfortunately, one chair arrived with a broken leg."},
+        {"pictures": [LEG, LEG]},
+        {"order_number": "SO-1003", "delivered_on": "22 December 2026"}],
+    "cafe_video.eml": [
+        {"order_number": "SO-1007", "damaged_pieces": "three", "damage": "broken",
+         "sentence": "three of the chairs from order SO-1007 came with a broken backrest."},
+        {"pictures": [seen(), seen(), SLAT]}, {"pictures": [SLAT, SLAT, SLAT]},
+        {"order_number": "SO-1007", "delivered_on": "21 December 2026"}],
+    "studio_no_damage.eml": [
+        {"order_number": "SO-1009", "damaged_pieces": "one", "damage": "broken",
+         "sentence": "one chair of our order SO-1009 is broken."},
+        {"pictures": [seen()]},
+        {"order_number": "SO-1009", "delivered_on": "23 December 2026"}],
+    "pension_copied_photo.eml": [
+        {"order_number": "SO-1012", "damaged_pieces": "one", "damage": "broken",
+         "sentence": "one chair arrived with a broken leg."},
+        {"pictures": [LEG]},
+        {"order_number": "SO-1012", "delivered_on": "18 December 2026"}],
+}
+
+
+def perfect_claim(file: str) -> list[dict]:
+    return copy.deepcopy(CLAIMS[file])

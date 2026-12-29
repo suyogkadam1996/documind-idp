@@ -11,6 +11,7 @@ from pathlib import Path
 import psycopg
 
 from .checks import Check, squeeze, to_values
+from .claim import Claim, Known, Order
 from .invoice import Invoice
 
 PROJECT = Path(__file__).resolve().parent.parent
@@ -48,6 +49,11 @@ def prepare(conn: psycopg.Connection, folder: Path = FILES):
         for row in _rows(folder / "applicants.csv"):
             conn.execute("INSERT INTO applicants (name, birth_date, company) VALUES (%(name)s, %(birth_date)s,"
                          " %(company)s) ON CONFLICT (name, birth_date) DO UPDATE SET company = excluded.company", row)
+        for row in _rows(folder / "sales_orders.csv"):
+            conn.execute("INSERT INTO sales_orders VALUES (%(number)s, %(customer)s, %(email)s, %(article)s, %(goods)s,"
+                         " %(quantity)s, %(unit_price)s) ON CONFLICT (number) DO UPDATE SET customer = excluded.customer,"
+                         " email = excluded.email, article = excluded.article, goods = excluded.goods,"
+                         " quantity = excluded.quantity, unit_price = excluded.unit_price", row)
 
 
 def _rows(file: Path) -> list[dict]:
@@ -154,3 +160,23 @@ def contract_limits(conn) -> dict:
 
 def applicants(conn) -> list[tuple]:
     return conn.execute("SELECT id, name, birth_date, company FROM applicants").fetchall()
+
+
+def sales_order(conn, number: str | None) -> Order | None:
+    row = number and conn.execute("SELECT number, customer, email, article, goods, quantity, unit_price"
+                                  " FROM sales_orders WHERE lower(number) = lower(%s)", (number,)).fetchone()
+    return Order(*row) if row else None
+
+
+def known_about_claim(conn, claim: Claim, document_id: int) -> Known:
+    """Compared only with EARLIER documents: the honest customer was first, the copy came later."""
+    earlier, others = [], []
+    for id_, order_number, status, pictures in conn.execute(
+            "SELECT id, form ->> 'order_number', status, form -> 'pictures' FROM documents"
+            " WHERE kind = 'claim' AND form IS NOT NULL AND id < %s ORDER BY id", (document_id,)).fetchall():
+        if order_number and order_number == claim.order_number:
+            if status != "rejected":
+                earlier.append(id_)
+        else:
+            others += [(id_, picture["prints"]) for picture in pictures]
+    return Known(sales_order(conn, claim.order_number), tuple(earlier), tuple(others))

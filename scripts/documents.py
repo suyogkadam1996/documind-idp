@@ -8,6 +8,7 @@
     python scripts/documents.py reject 2002 "wrong total"          don't accept it
     python scripts/documents.py booked                             what is in the accounting system
     python scripts/documents.py deadlines                          contracts: the last day to cancel
+    python scripts/documents.py claims                             approved refunds
 """
 
 import argparse
@@ -34,6 +35,7 @@ def main() -> int:
     commands.add_parser("list")
     commands.add_parser("booked")
     commands.add_parser("deadlines")
+    commands.add_parser("claims")
     commands.add_parser("show").add_argument("number", type=int)
     fix = commands.add_parser("correct")
     fix.add_argument("number", type=int)
@@ -80,6 +82,11 @@ def run(conn, options) -> int:
         for cancel_by, id_, provider, price, ends, renewal in inbox.deadlines(conn):
             then = f"or it renews by {renewal}" if renewal else f"it ends on {ends} anyway"
             print(f"cancel by {cancel_by}  {id_}  {provider:<28} {price:>9} EUR a month   {then}")
+    elif options.command == "claims":
+        rows = inbox.claims(conn)
+        for id_, customer, order, pieces, article, refund in rows:
+            print(f"{id_}  {customer:<20} {order:<9} {pieces} x {article:<26} {refund:>9} EUR back")
+        print(f"{len(rows)} claims approved, {sum(row[5] for row in rows)} EUR")
     elif options.command == "show":
         show(conn, inbox.find(conn, options.number))
     else:
@@ -119,6 +126,9 @@ def show(conn, document):
         print("\nChecks")
         for check in document.checks:
             print(f"   [{MARKS[check.ok]}] {check.name}" + (f": {check.problem}" if check.problem else ""))
+        outlook = document.status == "waiting" and document.kind.outlook(conn, document)
+        if outlook:
+            print(f"\n{outlook}")
     history = inbox.decisions(conn, document.id)
     if history:
         print("\nWho did what")

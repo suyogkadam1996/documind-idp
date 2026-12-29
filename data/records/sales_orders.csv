@@ -1,0 +1,5 @@
+number,customer,email,article,goods,quantity,unit_price
+SO-1003,Hotel Seeblick,clara@hotel-seeblick.example,"Dining chair, solid oak",chair,40,80.10
+SO-1007,Café Morgenrot,jonas@cafe-morgenrot.example,"Dining chair, solid oak",chair,8,89.00
+SO-1009,Studio Thorn,mia@studio-thorn.example,"Dining chair, solid oak",chair,6,89.00
+SO-1012,Pension Alpenblick,office@pension-alpenblick.example,"Dining chair, solid oak",chair,12,84.55

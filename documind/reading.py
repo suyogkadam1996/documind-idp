@@ -2,6 +2,7 @@
 
     PDF with text inside   ->  copy the letters, a text AI finds the fields
     scan or photo          ->  an AI looks at the picture, a text recogniser is the second reader
+    email (.eml)           ->  a damage claim with photos, videos and screenshots (documind/claim.py)
 """
 
 from collections.abc import Callable
@@ -9,6 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .invoice import Invoice, read_invoice, see_invoice
+from .mail import Mail, read_mail
 from .pdf import NoText, read_text
 from .pictures import PHOTOS, as_jpeg, load_pictures, recognise_text
 
@@ -17,6 +19,7 @@ from .pictures import PHOTOS, as_jpeg, load_pictures, recognise_text
 class Page:
     text: str               # PDF: the exact letters. Picture: what Reader 2 recognised.
     pictures: list[bytes]   # empty for a PDF with text inside
+    mail: Mail | None = None
 
     @property
     def is_picture(self) -> bool:
@@ -25,6 +28,9 @@ class Page:
 
 def open_page(path: str | Path) -> Page:
     """Everything that is possible without an AI. Raises CannotRead."""
+    if Path(path).suffix.lower() == ".eml":
+        mail = read_mail(path)
+        return Page(mail.text, [], mail)
     if Path(path).suffix.lower() not in PHOTOS:
         try:
             return Page(read_text(path), [])

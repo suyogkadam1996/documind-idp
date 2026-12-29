@@ -81,7 +81,7 @@ def add(conn, path: str | Path, connect: Callable) -> tuple[Document, bool]:
         "UPDATE documents SET status = 'waiting', page_text = %s, is_picture = %s, kind = %s, form = %s, problem = %s"
         " WHERE id = %s AND status = 'new' RETURNING id",
         (page and page.text, bool(page and page.is_picture), kind and kind.name,
-         Jsonb(form.model_dump()) if form else None, problem, id_)).fetchone()
+         Jsonb(form.model_dump(mode="json")) if form else None, problem, id_)).fetchone()
     if mine and form:
         _check_and_finish(conn, id_, ROBOT, "every check said yes")
     return find(conn, id_), False
@@ -104,13 +104,15 @@ def correct(conn, id_: int, name: str, value: str | None, who: str) -> Document:
     except KeyError:
         raise NotPossible(f'There is no field "{name}". Fields: {", ".join(document.form.fields())}') from None
     old, new = document.form.fields()[name], form.fields()[name]  # new: without extra spaces
-    if new and not document.is_picture and not is_printed(name, new, document.page_text):
+    # A claim has a second place where values are printed: the screenshot of the delivery page.
+    printed = f"{document.page_text}\n{getattr(form, 'screen_text', None) or ''}"
+    if new and not document.is_picture and not is_printed(name, new, printed):
         raise NotPossible(f'"{new}" is not printed on the page. If the other side made the mistake, reject the'
                           " document and ask for a new one.")
     with conn.transaction():
         _lock(conn, id_)
         conn.execute("UPDATE documents SET form = %s, confirmed = %s WHERE id = %s",
-                     (Jsonb(form.model_dump()), Jsonb(sorted(document.confirmed | {name})), id_))
+                     (Jsonb(form.model_dump(mode="json")), Jsonb(sorted(document.confirmed | {name})), id_))
         # The notes are kept for years, so nothing personal from an ID card may be in them.
         _note(conn, id_, who, "correct", name if document.kind.private else f"{name}: {old or '-'} -> {new or '-'}")
     _check_and_finish(conn, id_, who, "every check said yes after the correction")
@@ -183,6 +185,11 @@ def deadlines(conn) -> list[tuple]:
                         " ORDER BY cancel_by").fetchall()
 
 
+def claims(conn) -> list[tuple]:
+    return conn.execute("SELECT c.document_id, o.customer, c.order_number, c.pieces, o.article, c.refund FROM claims c"
+                        " JOIN sales_orders o ON o.number = c.order_number ORDER BY c.approved_at").fetchall()
+
+
 # --- inside
 
 def _check(conn, document: Document) -> list[Check]:
@@ -232,7 +239,7 @@ def _waiting(conn, id_: int) -> Document:
 def _lock(conn, id_: int, unchanged: Document | None = None):
     """Hold the document until the transaction ends, so two people can't decide at the same time."""
     status, form = conn.execute("SELECT status, form FROM documents WHERE id = %s FOR UPDATE", (id_,)).fetchone()
-    if status != "waiting" or (unchanged and form != unchanged.form.model_dump()):
+    if status != "waiting" or (unchanged and form != unchanged.form.model_dump(mode="json")):
         raise NotPossible(f"Somebody else just changed document {id_}. Look at it again.")
 
 

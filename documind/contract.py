@@ -174,8 +174,8 @@ def check_contract(contract: Contract, page_text: str, limits: dict, confirmed: 
         _with_us(fields["customer"]),
         _overlooked(fields, page_text),
         *(_rule(name, title, fields, values, limits[limit]) for name, (title, limit) in RULES.items()),
-        _none(NO_PENALTY, "penalty", fields),
-        _none(NOT_TIED, "exclusivity", fields),
+        _none(NO_PENALTY, "penalty", contract.penalty),
+        _none(NOT_TIED, "exclusivity", contract.exclusivity),
     ]
 
 
@@ -225,8 +225,10 @@ def _rule(name: str, title: str, fields: dict, values: dict, most) -> Check:
     return Check(title, False, f"{fields[name]}, our limit is {most:g}{unit}", (name,))
 
 
-def _none(title: str, name: str, fields: dict) -> Check:
-    return Check(title, fields[name] is None, fields[name] or "", (name,) if fields[name] else ())
+def _none(title: str, name: str, clause: Clause) -> Check:
+    if clause.value is None:
+        return Check(title, True)
+    return Check(title, False, clause.sentence or clause.value, (name,))  # "90 %" alone says too little
 
 
 def register(conn, document_id: int, contract: Contract):

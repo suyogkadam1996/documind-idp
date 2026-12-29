@@ -49,6 +49,16 @@ def load_pictures(path: str | Path) -> list[Image.Image]:
     return pictures
 
 
+def open_photo(content: bytes) -> Image.Image:
+    """A photo from an attachment."""
+    try:
+        picture = ImageOps.exif_transpose(Image.open(io.BytesIO(content))).convert("RGB")
+    except (UnidentifiedImageError, Image.DecompressionBombError, OSError) as error:
+        raise CannotRead("A picture is damaged or in an unknown format.") from error
+    picture.thumbnail((LONGEST_SIDE, LONGEST_SIDE))
+    return picture
+
+
 def as_jpeg(picture: Image.Image) -> bytes:
     file = io.BytesIO()
     picture.save(file, "JPEG", quality=88)
@@ -71,21 +81,27 @@ def _quiet():
 
 @lru_cache(maxsize=1)
 def _reader_2():
-    with _quiet():
-        from rapidocr import RapidOCR  # slow to load, so only when a picture really arrives
-        logging.getLogger("RapidOCR").setLevel(logging.ERROR)
-        return RapidOCR(params={"Global.log_level": "error"})
+    from rapidocr import RapidOCR  # slow to load, so only when a picture really arrives
+    logging.getLogger("RapidOCR").setLevel(logging.ERROR)
+    return RapidOCR(params={"Global.log_level": "error"})
+
+
+def text_lines(picture: Image.Image) -> list[str]:
+    """Reader 2 on one picture: one line for each piece of text it finds. May be empty."""
+    with _quiet():  # the models are only loaded at the first picture, so the warning comes here too
+        # It wants blue-green-red. use_cls=False: don't guess for each line if it is upside down.
+        found = _reader_2()(np.asarray(picture)[:, :, ::-1], use_cls=False)
+    texts = [text for text, sure in zip(found.txts or (), found.scores or ()) if sure >= SURE_ENOUGH]
+    # Two texts close together sometimes lose the gap: "22.12.2026Payable until"
+    return [re.sub(r"(?<=\d)(?=[A-Z][a-z])", " ", text) for text in texts]
 
 
 def recognise_text(pictures: list[Image.Image]) -> str:
-    """Reader 2. One line for each piece of text it finds on the pictures."""
+    """Reader 2 on all pages of a document. Raises CannotRead if a page is unreadable."""
     lines = []
     for number, picture in enumerate(pictures, start=1):
-        # use_cls=False: don't guess for each line if it is upside down. That once turned a good line.
-        found = _reader_2()(np.asarray(picture)[:, :, ::-1], use_cls=False)
-        page = [text for text, sure in zip(found.txts or (), found.scores or ()) if sure >= SURE_ENOUGH]
+        page = text_lines(picture)
         if len("".join(page)) < FEWEST_LETTERS:
             raise CannotRead(f"Picture {number} can't be read. It is too blurry, too dark or empty.")
-        # Two texts close together sometimes lose the gap: "22.12.2026Payable until"
-        lines += [re.sub(r"(?<=\d)(?=[A-Z][a-z])", " ", text) for text in page]
+        lines += page
     return "\n".join(lines)
