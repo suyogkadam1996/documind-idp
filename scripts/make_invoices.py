@@ -8,7 +8,10 @@ All companies are made up. The bank code 00000000 in the IBANs doesn't exist.
 import io
 from pathlib import Path
 
+import cv2
+import numpy as np
 import pdfplumber
+from PIL import Image
 from reportlab.lib.colors import HexColor, black, white
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.utils import ImageReader
@@ -86,36 +89,40 @@ def brettner(name="brettner.pdf", number="RE-2026-1187", day="23.12.2026", due="
     c.save()
 
 
-def lamps():
+LAMPS = [["1", "Pendant lamp Alva, brass", "64.90", "8", "519.20"],
+         ["2", "Floor lamp Tove, black", "129.00", "4", "516.00"],
+         ["3", "LED bulb E27, warm white", "3.45", "120", "414.00"]]
+
+
+def lamps(name="lamps.pdf", number="FG/26/0452", dates=("18 December 2026", "17 January 2027"),
+          order="ORDER-1011", rows=LAMPS,
+          totals=("1,449.20", "-72.46", "1,376.74", "261.58", "1,638.32")):
     """Another design, English number style, a discount, dates in words."""
-    c = page("lamps.pdf")
+    c = page(name)
     c.setFillColor(HexColor("#24544a"))
     c.rect(0, HEIGHT - 90, WIDTH, 90, stroke=0, fill=1)
     write(c, 50, 55, "FJORDGLOW LAMPS", 20, "Helvetica-Bold", white)
-    write(c, 540, 55, "Invoice FG/26/0452", 12, color=white, right=True)
+    write(c, 540, 55, f"Invoice {number}", 12, color=white, right=True)
     write(c, 50, 125, ["Billed to"], 8)
     write(c, 50, 140, US)
     write(c, 300, 125, ["Date of issue", "Payment due", "Purchase order"], 10)
-    write(c, 540, 125, ["18 December 2026", "17 January 2027", "ORDER-1011"], 10, right=True)
+    write(c, 540, 125, [*dates, order], 10, right=True)
     end = table(c, 240, [("#", 50, False), ("Item", 75, False), ("Unit price", 360, True),
                          ("Quantity", 440, True), ("Line total", 540, True)],
-                [["1", "Pendant lamp Alva, brass", "64.90", "8", "519.20"],
-                 ["2", "Floor lamp Tove, black", "129.00", "4", "516.00"],
-                 ["3", "LED bulb E27, warm white", "3.45", "120", "414.00"]])
-    sums(c, end, [("Subtotal", "1,449.20"), ("Discount 5%", "-72.46"), ("Total before VAT", "1,376.74"),
-                  ("VAT (19%)", "261.58"), ("Amount due (EUR)", "1,638.32")])
+                rows)
+    sums(c, end, list(zip(["Subtotal", "Discount 5%", "Total before VAT", "VAT (19%)", "Amount due (EUR)"], totals)))
     write(c, 50, 480, ["Pay to: Fjordglow Lamps, Harbour Road 12, 24103 Kiel",
                        "IBAN: " + iban(2600452018).replace(" ", "")])
     write(c, 50, 780, FOOTER, 8)
     c.save()
 
 
-def simple(name, supplier, number, dates, rows, totals, account):
+def simple(name, supplier, number, dates, rows, totals, account, order=""):
     c = page(name)
     write(c, 540, 60, supplier, 16, "Helvetica-Bold", right=True)
     write(c, 50, 130, US)
     write(c, 50, 220, f"Invoice {number}", 14, "Helvetica-Bold")
-    write(c, 50, 242, f"Date: {dates[0]}    Payable until: {dates[1]}")
+    write(c, 50, 242, f"Date: {dates[0]}    Payable until: {dates[1]}" + (f"    Your order: {order}" if order else ""))
     end = table(c, 280, [("Description", 50, False), ("Quantity", 330, True), ("Unit price EUR", 440, True),
                          ("Amount EUR", 540, True)], rows)
     sums(c, end, list(zip(["Net total", "19% VAT", "Total EUR"], totals)))
@@ -153,33 +160,75 @@ def new_bank():
 
 def higher_price():
     """All sums are right, but we ordered the leather care sets for 32.00 each, not 35.00."""
-    c = page("fabrics_higher_price.pdf")
-    write(c, 540, 60, "Hartwell Fabrics", 16, "Helvetica-Bold", right=True)
-    write(c, 50, 130, US)
-    write(c, 50, 220, "Invoice HF-3319", 14, "Helvetica-Bold")
-    write(c, 50, 242, "Date: 2026-12-28    Payable until: 2027-01-27    Your order: ORDER-1014")
-    end = table(c, 280, [("Description", 50, False), ("Quantity", 330, True), ("Unit price EUR", 440, True),
-                         ("Amount EUR", 540, True)], [["Leather care set", "10", "35.00", "350.00"]])
-    sums(c, end, [("Net total", "350.00"), ("19% VAT", "66.50"), ("Total EUR", "416.50")])
-    write(c, 50, 470, f"Bank transfer to Hartwell Fabrics, IBAN {iban(3307002144)}")
-    write(c, 50, 780, FOOTER, 8)
-    c.save()
+    simple("fabrics_higher_price.pdf", "Hartwell Fabrics", "HF-3319", ["2026-12-28", "2027-01-27"],
+           [["Leather care set", "10", "35.00", "350.00"]], ["350.00", "66.50", "416.50"], iban(3307002144),
+           "ORDER-1014")
 
 
-def scan():
-    """The chair invoice, printed and scanned: a picture without letters inside."""
-    with pdfplumber.open(FOLDER / "brettner.pdf") as pdf:
-        picture = pdf.pages[0].to_image(resolution=150).original.convert("L")
-    picture = picture.rotate(0.8, fillcolor=255)
+# --- scans and photos. The random numbers have a fixed start, so the pictures are always the same.
+
+def picture_of(name: str) -> np.ndarray:
+    with pdfplumber.open(FOLDER / name) as pdf:
+        return np.asarray(pdf.pages[0].to_image(resolution=150).original.convert("RGB"))
+
+
+def scan(source="brettner.pdf", name="brettner_scan.pdf"):
+    """Printed and scanned: a slightly turned, grey picture without letters inside."""
+    picture = Image.fromarray(picture_of(source)).convert("L").rotate(0.8, fillcolor=255)
     file = io.BytesIO()
     picture.save(file, "JPEG", quality=60)
-    c = page("brettner_scan.pdf")
+    c = page(name)
     c.drawImage(ImageReader(file), 0, 0, WIDTH, HEIGHT)
     c.save()
 
 
+def phone_photo(source: str, name: str, blur=0.7, stain: tuple | None = None):
+    """The paper lies on a table: seen from the side, with a shadow and noise."""
+    paper = picture_of(source).copy()
+    height, width = paper.shape[:2]
+    if stain:  # coffee, at (x, y, size) in points of the page
+        x, y, size = (round(value * 150 / 72) for value in stain)
+        spot = np.zeros((height, width))
+        cv2.ellipse(spot, (x, y), (size, round(size * 0.7)), 15, 0, 360, 1, -1)
+        spot = cv2.GaussianBlur(spot, (0, 0), 4)[:, :, None]
+        paper = (paper * (1 - spot) + np.array([74, 44, 24]) * spot).astype(np.uint8)
+    wide, high = round(width * 1.2), round(height * 1.12)
+    table_top = np.full((high, wide, 3), (141, 104, 72), np.uint8)
+    left, top = (wide - width) / 2, (high - height) / 2
+    corners = np.float32([[0, 0], [width, 0], [width, height], [0, height]])
+    seen = np.float32([[left + 45, top + 20], [left + width - 15, top + 55],
+                       [left + width + 45, top + height - 15], [left - 25, top + height - 50]])
+    photo = cv2.warpPerspective(paper, cv2.getPerspectiveTransform(corners, seen), (wide, high), dst=table_top,
+                                borderMode=cv2.BORDER_TRANSPARENT).astype(float)
+    photo *= np.linspace(1.03, 0.68, wide)[None, :, None] * np.linspace(1, 0.88, high)[:, None, None]
+    photo += np.random.default_rng(7).normal(0, 4, photo.shape)
+    photo = cv2.GaussianBlur(np.clip(photo, 0, 255).astype(np.uint8), (0, 0), blur)
+    Image.fromarray(photo).save(FOLDER / name, "JPEG", quality=82)
+
+
+def pictures():
+    """Three new invoices that only arrive as pictures. Their PDF originals are not kept."""
+    simple("a.pdf", "Kessler Cleaning Supplies", "2026-0891", ["22.12.2026", "21.01.2027"],
+           [["Wood cleaner 5 l", "20", "21,50", "430,00"], ["Floor polish 1 l", "8", "12,75", "102,00"]],
+           ["532,00", "101,08", "633,08"], iban(7719305240), "ORDER-1016")
+    scan("a.pdf", "cleaning_scan.pdf")
+    lamps("b.pdf", "FG/26/0467", ("22 December 2026", "21 January 2027"), "ORDER-1018",
+          [["1", "Table lamp Signe, white", "48.50", "12", "582.00"],
+           ["2", "LED bulb E27, warm white", "3.45", "60", "207.00"]],
+          ("789.00", "-39.45", "749.55", "142.41", "891.96"))
+    phone_photo("b.pdf", "lamps_photo.jpg")
+    lamps("c.pdf", "FG/26/0471", ("27 December 2026", "26 January 2027"), "ORDER-1019",
+          [["1", "Wall lamp Nord, black", "79.00", "10", "790.00"]],
+          ("790.00", "-39.50", "750.50", "142.60", "893.10"))
+    phone_photo("c.pdf", "lamps_photo_stain.jpg", stain=(522, 377, 34))
+    scan()
+    phone_photo("fabrics_higher_price.pdf", "fabrics_photo_blurry.jpg", blur=5)
+    for name in "abc":
+        (FOLDER / f"{name}.pdf").unlink()
+
+
 if __name__ == "__main__":
     FOLDER.mkdir(parents=True, exist_ok=True)
-    for draw in (brettner, lamps, fabrics, cleaning, copy_of_brettner, new_bank, higher_price, scan):
+    for draw in (brettner, lamps, fabrics, cleaning, copy_of_brettner, new_bank, higher_price, pictures):
         draw()
-    print(*sorted(path.name for path in FOLDER.glob("*.pdf")), sep="\n")
+    print(*sorted(path.name for path in FOLDER.iterdir()), sep="\n")

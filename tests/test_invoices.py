@@ -12,7 +12,7 @@ from right_answers import PERFECT, perfect
 from documind.ai import AIUnavailable, MessageRefused
 from documind.checks import check_invoice, is_ready, look_at
 from documind.invoice import Invoice, read_invoice
-from documind.pdf import CannotRead, read_text
+from documind.pdf import CannotRead, NoText, read_text
 
 FOLDER = Path(__file__).parent.parent / "data" / "invoices"
 TODAY = date(2026, 12, 29)
@@ -46,8 +46,8 @@ def test_wrong_iban_is_found():
     assert failed(checks) == ["The IBAN has no typing mistake"]
 
 
-def test_scan_goes_to_a_person():
-    with pytest.raises(CannotRead, match="scan or a photo"):
+def test_scan_has_no_text_inside():
+    with pytest.raises(NoText, match="scan or a photo"):
         read_text(FOLDER / "brettner_scan.pdf")
 
 

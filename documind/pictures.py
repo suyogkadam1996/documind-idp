@@ -1,0 +1,72 @@
+"""Scans and phone photos: a picture has no letters inside, so somebody has to look at it.
+
+TWO READERS THAT DON'T KNOW EACH OTHER
+  Reader 1, an AI that sees      understands which number is the total    (documind/invoice.py)
+  Reader 2, a text recogniser    only turns shapes into letters (OCR)     (this file)
+
+Reader 1 can guess a number that is covered by a coffee stain. Reader 2 can't: it knows nothing
+about invoices. So a value only counts if both of them see it. Reader 2 runs on our own computer,
+is free, and needs no internet.
+"""
+
+import io
+import logging
+import re
+from functools import lru_cache
+from pathlib import Path
+
+import numpy as np
+import pdfplumber
+from PIL import Image, ImageOps, UnidentifiedImageError
+
+from .pdf import FEWEST_LETTERS, CannotRead
+
+PHOTOS = (".jpg", ".jpeg", ".png", ".webp")
+MAX_PICTURES = 3      # the AI takes at most 3 pictures in one question
+LONGEST_SIDE = 2000   # pixels: enough for small print, and small enough to send
+SURE_ENOUGH = 0.6     # Reader 2 tells how sure it is about each line; below this we ignore the line
+
+
+def load_pictures(path: str | Path) -> list[Image.Image]:
+    """One picture per page, upright and not too big."""
+    try:
+        if Path(path).suffix.lower() in PHOTOS:
+            # Phones store "turned by 90 degrees" as a note. exif_transpose really turns the picture.
+            pictures = [ImageOps.exif_transpose(Image.open(path))]
+        else:
+            with pdfplumber.open(path) as pdf:
+                if len(pdf.pages) > MAX_PICTURES:
+                    raise CannotRead(f"The scan has {len(pdf.pages)} pages, more than {MAX_PICTURES}.")
+                pictures = [page.to_image(resolution=170).original for page in pdf.pages]
+        pictures = [picture.convert("RGB") for picture in pictures]
+    except (UnidentifiedImageError, Image.DecompressionBombError, OSError) as error:
+        raise CannotRead("The picture is damaged or in an unknown format.") from error
+    for picture in pictures:
+        picture.thumbnail((LONGEST_SIDE, LONGEST_SIDE))  # only ever makes it smaller
+    return pictures
+
+
+def as_jpeg(picture: Image.Image) -> bytes:
+    file = io.BytesIO()
+    picture.save(file, "JPEG", quality=88)
+    return file.getvalue()
+
+
+@lru_cache(maxsize=1)
+def _reader_2():
+    from rapidocr import RapidOCR  # slow to load, so only when a picture really arrives
+    logging.getLogger("RapidOCR").setLevel(logging.ERROR)
+    return RapidOCR(params={"Global.log_level": "error"})
+
+
+def recognise_text(pictures: list[Image.Image]) -> str:
+    """Reader 2. One line for each piece of text it finds on the pictures."""
+    lines = []
+    for number, picture in enumerate(pictures, start=1):
+        found = _reader_2()(np.asarray(picture)[:, :, ::-1])  # it wants blue-green-red, not red-green-blue
+        page = [text for text, sure in zip(found.txts or (), found.scores or ()) if sure >= SURE_ENOUGH]
+        if len("".join(page)) < FEWEST_LETTERS:
+            raise CannotRead(f"Picture {number} can't be read. It is too blurry, too dark or empty.")
+        # Two texts close together sometimes lose the gap: "22.12.2026Payable until"
+        lines += [re.sub(r"(?<=\d)(?=[A-Z][a-z])", " ", text) for text in page]
+    return "\n".join(lines)

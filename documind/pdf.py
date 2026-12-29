@@ -4,7 +4,7 @@ TWO KINDS OF PDF
   Made by a program   the letters are stored in the file, so we can copy them exactly.
   A scan or photo     the file only holds a picture. There are no letters to copy.
 
-This file handles the first kind. For the second kind it says so, and a person takes over.
+This file handles the first kind. The second kind is read in documind/pictures.py.
 """
 
 from pathlib import Path
@@ -19,6 +19,10 @@ FEWEST_LETTERS = 20  # a page with fewer letters is a picture, or empty
 
 class CannotRead(Exception):
     """We can't get text out of this file. The message says why; a person must look."""
+
+
+class NoText(CannotRead):
+    """The PDF is fine, but at least one page is only a picture."""
 
 
 def read_text(path: str | Path) -> str:
@@ -36,6 +40,6 @@ def read_text(path: str | Path) -> str:
     for number, page in enumerate(pages, start=1):
         # One unreadable page is enough to stop: an amount could be on it.
         if len("".join(page.split())) < FEWEST_LETTERS:
-            raise CannotRead(f"Page {number} has no text inside. It is probably a scan or a photo.")
+            raise NoText(f"Page {number} has no text inside. It is probably a scan or a photo.")
     lines = [line.rstrip() for page in pages for line in page.splitlines()]
     return "\n".join(line for line in lines if line)

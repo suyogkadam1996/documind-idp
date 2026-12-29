@@ -16,6 +16,7 @@ Every supplier designs its invoices differently. Ways to read them:
 ## Decision
 
 1. If the PDF has text inside, we take exactly that text. No AI reads letters that we already have.
+   (Scans and photos: [ADR 0003](0003-two-readers-for-pictures.md).)
 2. The AI fills in a fixed form by copying what is printed. It never calculates or corrects.
 3. Code looks up every copied value on the page. What isn't there was made up or changed.
 4. Code turns text into numbers and dates. If it can mean two things ("03/04/2027"), a person decides.

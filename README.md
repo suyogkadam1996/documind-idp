@@ -7,7 +7,8 @@ typing. A person decides about the rest.
 Built for the accounts team of **OakRoom Furniture**, a fictional shop. All companies and documents
 are made up.
 
-> In development. Working today: invoices as PDF files with text inside, from arrival to booking.
+> In development. Working today: invoices as PDF files, scans and phone photos, from arrival to
+> booking.
 
 ## Run it
 
@@ -30,3 +31,4 @@ python scripts/documents.py list
 - [ADR 0001](docs/decisions/0001-ai-copies-code-checks.md): the AI copies, code checks
 - [ADR 0002](docs/decisions/0002-compare-with-our-records.md): our own records decide, and an
   invoice is booked once
+- [ADR 0003](docs/decisions/0003-two-readers-for-pictures.md): two readers for scans and photos

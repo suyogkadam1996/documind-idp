@@ -18,8 +18,9 @@ from psycopg.types.json import Jsonb
 
 from .ai import MessageRefused
 from .checks import Check, check_invoice, is_printed, is_ready, to_values
-from .invoice import Invoice, read_invoice
-from .pdf import CannotRead, read_text
+from .invoice import Invoice
+from .pdf import CannotRead
+from .reading import find_fields, open_page
 from .records import A_PERSON_MAY_ALLOW, check_records, find_order, find_supplier, number_key
 
 ROBOT = "DocuMind"  # the name in the list of decisions when no person was needed
@@ -38,6 +39,8 @@ class Document:
     invoice: Invoice | None
     checks: list[Check]
     problem: str | None
+    is_picture: bool = False
+    confirmed: frozenset[str] = frozenset()  # fields a person has looked up on the picture
 
 
 # --- a document arrives
@@ -61,18 +64,19 @@ def add(conn, path: str | Path, connect: Callable) -> tuple[Document, bool]:
     if find(conn, id_).status != "new":
         return find(conn, id_), True
 
-    text = invoice = problem = None
+    page = invoice = problem = None
     try:
-        text = read_text(path)
-        invoice = read_invoice(connect(), text)
+        page = open_page(path)
+        invoice = find_fields(page, connect)
     except (CannotRead, MessageRefused) as error:
         problem = str(error)
     with conn.transaction():
         # "AND status": if two programs read the same file, only the first one goes on.
         mine = conn.execute(
-            "UPDATE documents SET status = 'waiting', page_text = %s, invoice = %s, problem = %s"
+            "UPDATE documents SET status = 'waiting', page_text = %s, is_picture = %s, invoice = %s,"
+            " problem = %s"
             " WHERE id = %s AND status = 'new' RETURNING id",
-            (text, Jsonb(invoice.model_dump()) if invoice else None, problem, id_)).fetchone()
+            (page and page.text, bool(page and page.is_picture), Jsonb(invoice.model_dump()) if invoice else None, problem, id_)).fetchone()
     if mine and invoice:
         _check_and_book(conn, id_, ROBOT, "every check said yes")
     return find(conn, id_), False
@@ -84,7 +88,8 @@ def correct(conn, id_: int, name: str, value: str | None, who: str) -> Document:
     """The AI misread a field: put in what is really printed. Then everything is checked again.
 
     The new value must be on the page too. So a person can repair the AI's mistake, but can't
-    quietly change what the supplier wrote.
+    quietly change what the supplier wrote. On a scan or photo our code can't look it up, so there
+    the person's word counts, and it is written down who said it.
     """
     document = _waiting(conn, id_)
     if document.invoice is None:
@@ -94,12 +99,14 @@ def correct(conn, id_: int, name: str, value: str | None, who: str) -> Document:
     except KeyError:
         raise NotPossible(f'There is no field "{name}". Fields: {", ".join(document.invoice.fields())}') from None
     old, new = document.invoice.fields()[name], invoice.fields()[name]  # new: without extra spaces
-    if new and not is_printed(name, new, document.page_text):
+    if new and not document.is_picture and not is_printed(name, new, document.page_text):
         raise NotPossible(f'"{new}" is not printed on the page. If the supplier made the mistake, reject the'
                           " invoice and ask for a new one.")
     with conn.transaction():
         _lock(conn, id_)
-        conn.execute("UPDATE documents SET invoice = %s WHERE id = %s", (Jsonb(invoice.model_dump()), id_))
+        confirmed = sorted(document.confirmed | {name}) if document.is_picture else []
+        conn.execute("UPDATE documents SET invoice = %s, confirmed = %s WHERE id = %s",
+                     (Jsonb(invoice.model_dump()), Jsonb(confirmed), id_))
         _note(conn, id_, who, "correct", f"{name}: {old or '-'} -> {new or '-'}")
     _check_and_book(conn, id_, who, "every check said yes after the correction")
     return find(conn, id_)
@@ -134,13 +141,15 @@ def reject(conn, id_: int, reason: str, who: str) -> Document:
 # --- looking things up
 
 def find(conn, id_: int) -> Document:
-    row = conn.execute("SELECT id, file_name, status, page_text, invoice, checks, problem"
+    row = conn.execute("SELECT id, file_name, status, page_text, invoice, checks, problem,"
+                       " is_picture, confirmed"
                        " FROM documents WHERE id = %s", (id_,)).fetchone()
     if row is None:
         raise NotPossible(f"There is no document {id_}.")
-    *start, invoice, checks, problem = row
+    *start, invoice, checks, problem, is_picture, confirmed = row
     return Document(*start, Invoice.model_validate(invoice) if invoice else None,
-                    [Check(**{**check, "fields": tuple(check["fields"])}) for check in checks], problem)
+                    [Check(**{**check, "fields": tuple(check["fields"])}) for check in checks],
+                    problem, is_picture, frozenset(confirmed))
 
 
 def all_documents(conn) -> list[Document]:
@@ -165,7 +174,9 @@ def bookings(conn) -> list[tuple]:
 
 def _check(conn, document: Document) -> list[Check]:
     """Both kinds of checks, always fresh: since the last time, a twin may have been booked."""
-    checks = check_invoice(document.invoice, document.page_text) + check_records(conn, document.invoice, document.id)
+    checks = check_invoice(document.invoice, document.page_text, is_picture=document.is_picture,
+                           confirmed=document.confirmed)
+    checks += check_records(conn, document.invoice, document.id)
     conn.execute("UPDATE documents SET checks = %s WHERE id = %s",
                  (Jsonb(json.loads(json.dumps([asdict(check) for check in checks]))), document.id))
     return checks

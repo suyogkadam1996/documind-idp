@@ -62,6 +62,32 @@ PERFECT["fabrics_higher_price.pdf"] = {
                "unit_price": "35.00", "amount": "350.00"}],
     "net_total": "350.00", "vat_amount": "66.50", "total": "416.50"}
 
+PERFECT["brettner_scan.pdf"] = copy.deepcopy(PERFECT["brettner.pdf"])
+PERFECT["cleaning_scan.pdf"] = {
+    **copy.deepcopy(PERFECT["cleaning_wrong_iban.pdf"]),
+    "invoice_number": "2026-0891", "invoice_date": "22.12.2026", "due_date": "21.01.2027",
+    "order_number": "ORDER-1016", "iban": "DE77 0000 0000 7719 3052 40",
+    "lines": [
+        {"description": "Wood cleaner 5 l", "article": None, "quantity": "20", "unit_price": "21,50", "amount": "430,00"},
+        {"description": "Floor polish 1 l", "article": None, "quantity": "8", "unit_price": "12,75", "amount": "102,00"}],
+    "net_total": "532,00", "vat_amount": "101,08", "total": "633,08"}
+PERFECT["lamps_photo.jpg"] = {
+    **copy.deepcopy(PERFECT["lamps.pdf"]),
+    "invoice_number": "FG/26/0467", "invoice_date": "22 December 2026", "due_date": "21 January 2027",
+    "order_number": "ORDER-1018",
+    "lines": [
+        {"description": "Table lamp Signe, white", "article": None, "quantity": "12", "unit_price": "48.50", "amount": "582.00"},
+        {"description": "LED bulb E27, warm white", "article": None, "quantity": "60", "unit_price": "3.45", "amount": "207.00"}],
+    "extras": [{"label": "Discount 5%", "amount": "-39.45"}],
+    "net_total": "749.55", "vat_amount": "142.41", "total": "891.96"}
+PERFECT["lamps_photo_stain.jpg"] = {
+    **copy.deepcopy(PERFECT["lamps.pdf"]),
+    "invoice_number": "FG/26/0471", "invoice_date": "27 December 2026", "due_date": "26 January 2027",
+    "order_number": "ORDER-1019",
+    "lines": [{"description": "Wall lamp Nord, black", "article": None, "quantity": "10", "unit_price": "79.00", "amount": "790.00"}],
+    "extras": [{"label": "Discount 5%", "amount": "-39.50"}],
+    "net_total": "750.50", "vat_amount": "142.60", "total": None}   # covered by coffee
+
 
 def perfect(file: str) -> dict:
     return copy.deepcopy(PERFECT[file])

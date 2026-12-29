@@ -21,6 +21,7 @@ MUST_HAVE = ["supplier", "customer", "invoice number", "invoice date", "iban", "
              "net total", "vat rate", "vat amount", "total"]
 MUST_HAVE_PER_LINE = ["description", "quantity", "unit price", "amount"]
 AMOUNTS = ("quantity", "unit price", "amount", "net total", "vat rate", "vat amount", "total")
+NAMES_OF_GOODS = ("description", "label")
 DATES = ("invoice date", "due date")
 
 
@@ -32,12 +33,15 @@ class Check:
     fields: tuple[str, ...] = ()  # where a person should look
 
 
-def check_invoice(invoice: Invoice, page_text: str, today: date | None = None) -> list[Check]:
+def check_invoice(invoice: Invoice, page_text: str, today: date | None = None, *,
+                  is_picture: bool = False, confirmed: frozenset[str] = frozenset()) -> list[Check]:
+    """is_picture: page_text comes from the second reader (documind/pictures.py), not from the file.
+    confirmed: fields that a person has looked up on the picture."""
     fields = invoice.fields()
     values, unreadable = to_values(fields)
     return [
         _everything_is_there(invoice, fields),
-        _on_the_page(fields, page_text),
+        _on_the_page(fields, page_text, is_picture, confirmed),
         _result("Numbers and dates are readable", unreadable),
         _lines_multiply(invoice, values),
         _lines_add_up(invoice, values),
@@ -88,11 +92,19 @@ def _everything_is_there(invoice: Invoice, fields: dict) -> Check:
     return _result("Everything needed is there", missing)
 
 
-def _on_the_page(fields: dict, page_text: str) -> Check:
-    """The AI may only copy. A value that isn't printed on the page was made up or changed."""
-    problems = {name: f'{name}: "{text}" is not on the page' for name, text in fields.items()
-                if text is not None and not is_printed(name, text, page_text)}
-    return _result("Every value is on the page", problems)
+def _on_the_page(fields: dict, page_text: str, is_picture: bool, confirmed: frozenset[str]) -> Check:
+    """The AI may only copy. A value that isn't printed on the page was made up or changed.
+
+    On a picture, the text recogniser is the witness: both readers must see the same value. The names
+    of the goods are left out there. They decide nothing, and "5 l" easily becomes "5 I".
+    """
+    title, why = (("Both readers see the same", "was only seen by the AI, not by the second reader") if is_picture
+                  else ("Every value is on the page", "is not on the page"))
+    problems = {name: f'{name}: "{text}" {why}'
+                for name, text in fields.items()
+                if text is not None and name not in confirmed and not is_printed(name, text, page_text)
+                and not (is_picture and name.endswith(NAMES_OF_GOODS))}
+    return _result(title, problems)
 
 
 def is_printed(name: str, text: str, page_text: str) -> bool:
@@ -101,7 +113,7 @@ def is_printed(name: str, text: str, page_text: str) -> bool:
     if name.endswith(AMOUNTS):  # "834,00 EUR" counts as printed when only "834,00" is there
         text = without_unit(text)
     # A long name can be broken over two lines of the page, so there we look for each word.
-    parts = text.split() if name.endswith(("description", "label")) else [text]
+    parts = text.split() if name.endswith(NAMES_OF_GOODS) else [text]
     page = squeeze(page_text, " ")
     # The borders make sure that "834,00" is not found inside "1.834,00".
     return all(re.search(rf"(?<![\w.,]){re.escape(squeeze(part, ' '))}(?!\w|[.,]\d)", page) for part in parts)

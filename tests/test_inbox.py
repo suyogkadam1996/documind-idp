@@ -108,9 +108,9 @@ def test_approve_a_higher_price(conn):
 
 
 @pytest.mark.parametrize("file", ["brettner_new_bank.pdf", "fabrics_wrong_total.pdf",
-                                  "cleaning_wrong_iban.pdf", "brettner_scan.pdf"])
+                                  "cleaning_wrong_iban.pdf", "fabrics_photo_blurry.jpg"])
 def test_these_can_never_be_approved(conn, file):
-    if file == "brettner_scan.pdf":
+    if file == "fabrics_photo_blurry.jpg":
         inbox.add(conn, FOLDER / file, lambda: None)
     else:
         add(conn, file)
@@ -160,9 +160,9 @@ def test_ai_is_off_and_nothing_is_lost(conn):
     assert (document.id, document.status) == (2001, "booked")
 
 
-def test_scan_and_attack_wait_for_a_person(conn):
-    document, _ = inbox.add(conn, FOLDER / "brettner_scan.pdf", lambda: None)
-    assert document.status == "waiting" and "scan" in document.problem
+def test_unreadable_photo_and_attack_wait_for_a_person(conn):
+    document, _ = inbox.add(conn, FOLDER / "fabrics_photo_blurry.jpg", lambda: None)
+    assert document.status == "waiting" and "blurry" in document.problem
 
     def attack():
         raise MessageRefused("Sentinel refused this text as a possible attack.")
