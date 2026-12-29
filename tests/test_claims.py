@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 from PIL import Image, ImageOps
 from pretend_ai import PretendAI
-from right_answers import perfect_claim, seen
+from right_answers import LEG, perfect_claim, seen
 
 from documind import claim, inbox
 from documind.fingerprint import both_ways, same_photo
@@ -91,11 +91,21 @@ def test_ai_that_looks_never_hears_the_claim(conn):
     assert len(about_pictures["messages"][1]["content"]) == 3    # one text and two photos
 
 
-def test_one_description_for_each_picture(conn):
-    """Two photos, one description: which photo is it? Ask again."""
-    message, pictures, screen = perfect_claim("hotel.eml")
-    document = add(conn, "hotel.eml", [message, {"pictures": pictures["pictures"][:1]}, pictures, screen])
+def test_one_photo_described_twice(conn):
+    """The real AI did this: one entry for the chair, one for the leg on the floor."""
+    message, _, screen = perfect_claim("pension_copied_photo.eml")
+    twice = {"pictures": [seen(), seen("chair leg", "broken", 1, "splintered end")]}
+    document = add(conn, "pension_copied_photo.eml", [message, twice, screen])
     assert no(document) == set()
+    assert len(document.form.pictures) == 1
+
+
+def test_wrong_number_of_descriptions_asks_about_each_photo_alone(conn):
+    """Two photos, three descriptions: which one belongs to which photo?"""
+    message, _, screen = perfect_claim("hotel.eml")
+    three = {"pictures": [seen(), LEG, LEG]}
+    document = add(conn, "hotel.eml", [message, three, {"pictures": [LEG]}, {"pictures": [seen()]}, screen])
+    assert [picture.damage for picture in document.form.pictures] == ["broken", "none"]
 
 
 @pytest.mark.parametrize("change, expected", [
