@@ -8,6 +8,20 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    # A throwaway PostgreSQL, so the database tests run against the real thing.
+    services:
+      db:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: documind
+          POSTGRES_PASSWORD: documind
+          POSTGRES_DB: documind
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U documind"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://documind:documind@localhost:5432/documind
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

@@ -64,22 +64,24 @@ def sums(c: Canvas, y: float, rows: list):
         write(c, 540, y + 20 * (number + 1), amount, font=font, right=True)
 
 
-def brettner(name="brettner.pdf"):
+def brettner(name="brettner.pdf", number="RE-2026-1187", day="23.12.2026", due="22.01.2027", our="B-70311",
+             reference="ORDER-1003", row=("S-2040-E", "Dining chair, solid oak", "15", "52,40", "786,00"),
+             delivery="48,00", totals=("834,00", "158,46", "992,46"), account=1048200311, extra=()):
     """The chairs that BrowserPilot ordered. German number style."""
     c = page(name)
     write(c, 50, 60, "Brettner & Sons Chair Works", 18, "Times-Bold")
     write(c, 50, 80, "Mill Lane 4, 72250 Freudenstadt", 9, "Times-Roman")
     write(c, 50, 140, US)
     write(c, 340, 140, ["Invoice no.", "Invoice date", "Customer no.", "Our order no.", "Your reference"])
-    write(c, 540, 140, ["RE-2026-1187", "23.12.2026", "10482", "B-70311", "ORDER-1003"], right=True)
+    write(c, 540, 140, [number, day, "10482", our, reference], right=True)
     write(c, 50, 250, "INVOICE", 14, "Times-Bold")
     end = table(c, 280, [("Article", 50, False), ("Description", 130, False), ("Qty", 350, True),
                          ("Price", 440, True), ("Amount", 540, True)],
-                [["S-2040-E", "Dining chair, solid oak", "15", "52,40", "786,00"],
-                 ["", "Delivery", "", "", "48,00"]])
-    sums(c, end, [("Net amount", "834,00 EUR"), ("VAT 19 %", "158,46 EUR"), ("Invoice total", "992,46 EUR")])
-    write(c, 50, 460, ["Please pay by 22.01.2027 without deduction.",
-                       f"IBAN {iban(1048200311)}", "Bank: Example Bank Freudenstadt"])
+                [row, ["", "Delivery", "", "", delivery]])
+    sums(c, end, [(label, f"{amount} EUR") for label, amount in
+                  zip(("Net amount", "VAT 19 %", "Invoice total"), totals)])
+    write(c, 50, 460, [f"Please pay by {due} without deduction.",
+                       f"IBAN {iban(account)}", "Bank: Example Bank Freudenstadt", *extra])
     write(c, 50, 780, FOOTER, 8)
     c.save()
 
@@ -137,6 +139,33 @@ def cleaning():
            ["360,00", "68,40", "428,40"], wrong)
 
 
+def copy_of_brettner():
+    """The first invoice again, sent as a reminder: another file, the same invoice number."""
+    brettner("brettner_reminder.pdf", extra=["", "REMINDER: we have not received your payment yet."])
+
+
+def new_bank():
+    """A right invoice for a real order, but the money should go to another account."""
+    brettner("brettner_new_bank.pdf", "RE-2026-1203", "28.12.2026", "27.01.2027", "B-70318", "ORDER-1012",
+             ("S-2040-B", "Dining chair, beech", "20", "39,90", "798,00"), "48,00",
+             ("846,00", "160,74", "1.006,74"), 9900417733, ["", "Please note our new bank account."])
+
+
+def higher_price():
+    """All sums are right, but we ordered the leather care sets for 32.00 each, not 35.00."""
+    c = page("fabrics_higher_price.pdf")
+    write(c, 540, 60, "Hartwell Fabrics", 16, "Helvetica-Bold", right=True)
+    write(c, 50, 130, US)
+    write(c, 50, 220, "Invoice HF-3319", 14, "Helvetica-Bold")
+    write(c, 50, 242, "Date: 2026-12-28    Payable until: 2027-01-27    Your order: ORDER-1014")
+    end = table(c, 280, [("Description", 50, False), ("Quantity", 330, True), ("Unit price EUR", 440, True),
+                         ("Amount EUR", 540, True)], [["Leather care set", "10", "35.00", "350.00"]])
+    sums(c, end, [("Net total", "350.00"), ("19% VAT", "66.50"), ("Total EUR", "416.50")])
+    write(c, 50, 470, f"Bank transfer to Hartwell Fabrics, IBAN {iban(3307002144)}")
+    write(c, 50, 780, FOOTER, 8)
+    c.save()
+
+
 def scan():
     """The chair invoice, printed and scanned: a picture without letters inside."""
     with pdfplumber.open(FOLDER / "brettner.pdf") as pdf:
@@ -151,6 +180,6 @@ def scan():
 
 if __name__ == "__main__":
     FOLDER.mkdir(parents=True, exist_ok=True)
-    for draw in (brettner, lamps, fabrics, cleaning, scan):
+    for draw in (brettner, lamps, fabrics, cleaning, copy_of_brettner, new_bank, higher_price, scan):
         draw()
     print(*sorted(path.name for path in FOLDER.glob("*.pdf")), sep="\n")

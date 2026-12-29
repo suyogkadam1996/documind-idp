@@ -1,23 +1,32 @@
 # DocuMind
 
-Turns documents into checked data. An AI copies the fields from an invoice, fixed rules check every
-value, and a person looks at everything that doesn't fit.
+Turns documents into checked data. An AI copies the fields from an invoice, and fixed rules check
+every value against the page, the sums and the company's own records. What fits is booked without
+typing. A person decides about the rest.
 
 Built for the accounts team of **OakRoom Furniture**, a fictional shop. All companies and documents
 are made up.
 
-> In development. Working today: invoices as PDF files with text inside.
+> In development. Working today: invoices as PDF files with text inside, from arrival to booking.
 
 ## Run it
 
 ```bash
 pip install -r requirements.txt
-python -m pytest                                           # no key needed
+python scripts/setup_database.py                           # tables, suppliers, orders (PostgreSQL)
+python -m pytest                                           # no AI key needed
 bash scripts/start_sentinel.sh                             # the AI gateway; leave it running
-python scripts/read_invoice.py data/invoices/brettner.pdf  # in a second terminal
+
+# in a second terminal
+python scripts/documents.py add data/invoices/brettner.pdf # read, check, book or wait
+python scripts/documents.py list
 ```
+
+`python scripts/documents.py --help` shows how to correct, approve and reject.
 
 ## Read more
 
 - [Customer brief](docs/customer-brief.md): the problem and how success is measured
 - [ADR 0001](docs/decisions/0001-ai-copies-code-checks.md): the AI copies, code checks
+- [ADR 0002](docs/decisions/0002-compare-with-our-records.md): our own records decide, and an
+  invoice is booked once

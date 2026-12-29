@@ -1,13 +1,12 @@
 """The whole way: PDF -> text -> (simulated) AI -> checks. No key needed."""
 
-import json
 from datetime import date
 from pathlib import Path
-from types import SimpleNamespace
 
 import httpx2
 import openai
 import pytest
+from pretend_ai import PretendAI
 from right_answers import PERFECT, perfect
 
 from documind.ai import AIUnavailable, MessageRefused
@@ -17,22 +16,6 @@ from documind.pdf import CannotRead, read_text
 
 FOLDER = Path(__file__).parent.parent / "data" / "invoices"
 TODAY = date(2026, 12, 29)
-
-
-class PretendAI:
-    """Gives prepared answers and remembers the questions."""
-
-    def __init__(self, *answers):
-        self.answers, self.questions = list(answers), []
-        self.chat = SimpleNamespace(completions=self)
-
-    def create(self, **question):
-        self.questions.append(json.loads(json.dumps(question)))
-        answer = self.answers.pop(0)
-        if isinstance(answer, Exception):
-            raise answer
-        text = answer if isinstance(answer, str) else json.dumps(answer)
-        return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=text))])
 
 
 def judge(file: str, answer: dict):
@@ -138,6 +121,15 @@ def test_part_of_a_number_does_not_count_as_printed():
     invoice = Invoice(total="834,00")
     page_check = check_invoice(invoice, text, TODAY)[1]
     assert page_check.ok is False
+
+
+def test_wide_gaps_in_names_are_closed():
+    answer = perfect("brettner.pdf")
+    answer["supplier"] = "Brettner  & Sons  Chair  Works"      # what the real AI copied
+    text = read_text(FOLDER / "brettner.pdf")
+    invoice = read_invoice(PretendAI(answer), text)
+    assert invoice.supplier == "Brettner & Sons Chair Works"
+    assert is_ready(check_invoice(invoice, text, TODAY))
 
 
 def test_small_differences_in_writing_are_fine():

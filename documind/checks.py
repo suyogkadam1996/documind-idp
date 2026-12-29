@@ -1,4 +1,4 @@
-"""Step 3: our code checks what the AI copied. No AI here, only fixed rules.
+"""Step 3: do the numbers on the invoice fit together? No AI here, only fixed rules.
 
 An invoice is good for this, because its numbers must fit together. If the AI misreads one
 number, the sums are wrong. If the supplier made a mistake, the sums are wrong too. In both
@@ -34,7 +34,7 @@ class Check:
 
 def check_invoice(invoice: Invoice, page_text: str, today: date | None = None) -> list[Check]:
     fields = invoice.fields()
-    values, unreadable = _to_values(fields)
+    values, unreadable = to_values(fields)
     return [
         _everything_is_there(invoice, fields),
         _on_the_page(fields, page_text),
@@ -63,7 +63,7 @@ def _result(name: str, problems: dict[str, str]) -> Check:
     return Check(name, not problems, "; ".join(problems.values()), tuple(problems))
 
 
-def _to_values(fields: dict) -> tuple[dict, dict[str, str]]:
+def to_values(fields: dict) -> tuple[dict, dict[str, str]]:
     """Text -> numbers and dates. Also returns what could not be read."""
     values, unreadable = {}, {}
     for name, text in fields.items():
@@ -91,23 +91,23 @@ def _everything_is_there(invoice: Invoice, fields: dict) -> Check:
 def _on_the_page(fields: dict, page_text: str) -> Check:
     """The AI may only copy. A value that isn't printed on the page was made up or changed."""
     problems = {name: f'{name}: "{text}" is not on the page' for name, text in fields.items()
-                if text is not None and not _is_printed(name, text, page_text)}
+                if text is not None and not is_printed(name, text, page_text)}
     return _result("Every value is on the page", problems)
 
 
-def _is_printed(name: str, text: str, page_text: str) -> bool:
+def is_printed(name: str, text: str, page_text: str) -> bool:
     if name == "iban":  # printed in groups of four, or without gaps
-        return _squeeze(text, "") in _squeeze(page_text, "")
+        return squeeze(text, "") in squeeze(page_text, "")
     if name.endswith(AMOUNTS):  # "834,00 EUR" counts as printed when only "834,00" is there
         text = without_unit(text)
     # A long name can be broken over two lines of the page, so there we look for each word.
     parts = text.split() if name.endswith(("description", "label")) else [text]
-    page = _squeeze(page_text, " ")
+    page = squeeze(page_text, " ")
     # The borders make sure that "834,00" is not found inside "1.834,00".
-    return all(re.search(rf"(?<![\w.,]){re.escape(_squeeze(part, ' '))}(?!\w|[.,]\d)", page) for part in parts)
+    return all(re.search(rf"(?<![\w.,]){re.escape(squeeze(part, ' '))}(?!\w|[.,]\d)", page) for part in parts)
 
 
-def _squeeze(text: str, gap: str) -> str:
+def squeeze(text: str, gap: str) -> str:
     return gap.join(text.split()).casefold()
 
 
@@ -182,7 +182,7 @@ def _dates_make_sense(values: dict, today: date) -> Check:
 
 def _for_us_in_euros(fields: dict) -> Check:
     problems = {}
-    if fields["customer"] and _squeeze(US, " ") not in _squeeze(fields["customer"], " "):
+    if fields["customer"] and squeeze(US, " ") not in squeeze(fields["customer"], " "):
         problems["customer"] = f'the invoice is for "{fields["customer"]}", not for {US}'
     if fields["currency"] and fields["currency"].upper() not in ("EUR", "€", "EURO"):
         problems["currency"] = f'the currency is "{fields["currency"]}", not euros'

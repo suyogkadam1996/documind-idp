@@ -50,8 +50,9 @@ class _Copied(BaseModel):
 
     @field_validator("*", mode="before")
     @classmethod
-    def _empty_means_missing(cls, value):
-        return None if isinstance(value, str) and not value.strip() else value
+    def _tidy(cls, value):
+        """Also "Brettner  & Sons" -> "Brettner & Sons": large letters in a PDF leave wide gaps."""
+        return " ".join(value.split()) or None if isinstance(value, str) else value
 
 
 class Line(_Copied):
@@ -99,6 +100,18 @@ class Invoice(_Copied):
                 for name, value in part:
                     found[f"{kind} {number} {name.replace('_', ' ')}"] = value
         return found
+
+
+    def corrected(self, name: str, value: str | None) -> "Invoice":
+        """A copy with one field changed. name as in fields(), for example "line 1 amount"."""
+        if name not in self.fields():
+            raise KeyError(name)
+        data = self.model_dump()
+        if match := re.fullmatch(r"(line|extra) (\d+) (.+)", name):
+            data[match[1] + "s"][int(match[2]) - 1][match[3].replace(" ", "_")] = value
+        else:
+            data[name.replace(" ", "_")] = value
+        return Invoice.model_validate(data)
 
 
 def read_invoice(client, text: str) -> Invoice:

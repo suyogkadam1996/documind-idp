@@ -46,6 +46,22 @@ PERFECT = {
         "extras": [], "net_total": "360,00", "vat_rate": "19%", "vat_amount": "68,40", "total": "428,40"},
 }
 
+PERFECT["brettner_reminder.pdf"] = copy.deepcopy(PERFECT["brettner.pdf"])
+PERFECT["brettner_new_bank.pdf"] = {
+    **copy.deepcopy(PERFECT["brettner.pdf"]),
+    "invoice_number": "RE-2026-1203", "invoice_date": "28.12.2026", "due_date": "27.01.2027",
+    "order_number": "B-70318", "iban": "DE08 0000 0000 9900 4177 33",
+    "lines": [{"description": "Dining chair, beech", "article": "S-2040-B", "quantity": "20",
+               "unit_price": "39,90", "amount": "798,00"}],
+    "net_total": "846,00 EUR", "vat_amount": "160,74 EUR", "total": "1.006,74 EUR"}
+PERFECT["fabrics_higher_price.pdf"] = {
+    **copy.deepcopy(PERFECT["fabrics_wrong_total.pdf"]),
+    "invoice_number": "HF-3319", "invoice_date": "2026-12-28", "due_date": "2027-01-27",
+    "order_number": "ORDER-1014",
+    "lines": [{"description": "Leather care set", "article": None, "quantity": "10",
+               "unit_price": "35.00", "amount": "350.00"}],
+    "net_total": "350.00", "vat_amount": "66.50", "total": "416.50"}
+
 
 def perfect(file: str) -> dict:
     return copy.deepcopy(PERFECT[file])
