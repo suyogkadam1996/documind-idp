@@ -18,7 +18,7 @@ from pathlib import Path
 from statistics import median
 
 from . import claim, contract, inbox, invoice, kinds
-from .checks import squeeze
+from .checks import EURO, squeeze
 from .id_card import IdCard
 from .invoice import Invoice
 from .values import Unclear, day, number
@@ -64,6 +64,26 @@ def take(conn, connect: Callable, results: dict, say: Callable, pause: float = 0
         save(results)
         say(question, mark)
         time.sleep(pause)
+
+
+def mark_again(conn, results: dict) -> list[str]:
+    """Mark the same work again, after a mistake in the marking was found. Nothing is read again: we
+    use what the AI copied during the exam. Returns what has changed."""
+    files = {question["file"]: question for question in QUESTIONS}
+    changes = []
+    for document in inbox.all_documents(conn):
+        old = results["marks"].get(document.file_name)
+        if old is None:
+            continue
+        # The checks also stay as they were during the exam.
+        new = judge(files[document.file_name], document) | {"seconds": old["seconds"]}
+        if (new["outcome"], new["wrong"]) != (old["outcome"], old["wrong"]):
+            changes.append(f"{document.file_name}: {old['outcome']}, {len(old['wrong'])} wrong fields"
+                           f" -> {new['outcome']}, {len(new['wrong'])} wrong fields")
+        results["marks"][document.file_name] = new
+    results["fingerprint"] = fingerprint()
+    save(results)
+    return changes
 
 
 # --- one document
@@ -135,6 +155,8 @@ def same(name: str, right: str | None, copied: str | None, loose=False) -> bool:
         return right is copied
     if name == "damage":
         return claim.SAME_KIND.get(right) == claim.SAME_KIND.get(copied)
+    if name == "currency" and {right.upper(), copied.upper()} <= set(EURO):
+        return True
     if name == "iban":
         return squeeze(right, "") == squeeze(copied, "")
     for convert in (day, claim.pieces, number):

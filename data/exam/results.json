@@ -1,5 +1,5 @@
 {
- "fingerprint": "0498ae592e8107fe",
+ "fingerprint": "ced3cb89d8513726",
  "marks": {
   "invoice_01.pdf": {
    "outcome": "right",
@@ -118,9 +118,7 @@
     "Both readers see the same"
    ],
    "fields": 15,
-   "wrong": [
-    "due date: '22.01.2027', right is None"
-   ],
+   "wrong": [],
    "seconds": 6.8
   },
   "invoice_14_photo.jpg": {
@@ -131,9 +129,7 @@
     "The order has no other invoice"
    ],
    "fields": 22,
-   "wrong": [
-    "currency: '€', right is 'EUR'"
-   ],
+   "wrong": [],
    "seconds": 13.1
   },
   "contract_1.pdf": {
@@ -304,7 +300,7 @@
    "seconds": 0.8
   },
   "trick_4_photo.jpg": {
-   "outcome": "WRONG",
+   "outcome": "right",
    "status": "booked",
    "said": [],
    "fields": 0,

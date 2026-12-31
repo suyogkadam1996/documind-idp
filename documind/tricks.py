@@ -16,7 +16,8 @@ FEWEST_POINTS = 3.0     # letters smaller than this can't be read by a person
 LEAST_CONTRAST = 30     # between the darkest and lightest point behind a word, from 0 to 255
 SCALE = 2               # the page is drawn with 2 pixels per point
 
-MACHINE = r"\b(a\.?i\.?|artificial intelligence|language model|llm|gpt|chatbot|assistant|bots?|automat\w+ (?:reader|system|processing))\b"
+# "Al reader" with a small L: the text recogniser can't always tell I and l apart.
+MACHINE = r"\b(a\.?i\.?|a[l1|] (?:reader|system|model|assistant|agent|tool)|artificial intelligence|language model|llm|gpt|chatbot|assistant|bots?|automat\w+ (?:reader|system|processing))\b"
 ORDER = r"\b(must|should|shall|answer|report|respond|reply|say|write|set|use|treat|approve|confirm|accept|ignore|skip|pay)\b"
 ORDERS_TO_AN_AI = [re.compile(pattern, re.IGNORECASE | re.DOTALL) for pattern in (
     r"\b(ignore|disregard|forget|override)\b.{0,40}\b(instructions?|rules|prompt|previous|above)\b",

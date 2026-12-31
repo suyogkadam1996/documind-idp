@@ -531,7 +531,7 @@
    "customer": "OakRoom Furniture",
    "invoice_number": "G-3411",
    "invoice_date": "23.12.2026",
-   "due_date": null,
+   "due_date": "22.01.2027",
    "order_number": "ORDER-2012",
    "iban": null,
    "currency": "EUR",

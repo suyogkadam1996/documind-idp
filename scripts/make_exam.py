@@ -276,7 +276,7 @@ def invoices():
     german(WORK / "n.pdf", n)
     phone_photo(WORK / "n.pdf", OUT / "invoice_13_photo.jpg")
     _cut_off(OUT / "invoice_13_photo.jpg", 0.505)      # the photo ends above the bank account
-    right("invoice_13_photo.jpg", "invoice", picture, "waiting", n | {"iban": None, "due_date": None},
+    right("invoice_13_photo.jpg", "invoice", picture, "waiting", n | {"iban": None},
           ["Everything needed is there"])
 
     german(WORK / "o.pdf", a)

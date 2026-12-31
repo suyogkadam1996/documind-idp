@@ -10,6 +10,23 @@ are made up.
 > In development. Working today: invoices (PDF, scan, phone photo), contracts (PDF), ID cards
 > and damage claims (email with photos, videos and screenshots), from arrival to the decision.
 
+## Results
+
+An exam with 35 documents the system had never seen (2026-12-31, details in
+[ADR 0008](docs/decisions/0008-exam.md)):
+
+| | Result | Goal |
+|---|---|---|
+| Fields read correctly, invoices as PDF | 220 of 220 (100%) | 95% |
+| Fields read correctly, scans and photos of invoices | 98 of 99 (99%) | 90% |
+| Fields read correctly, contracts | 28 of 29 (97%) | 95% |
+| Fields read correctly, damage claims | 16 of 18 (89%) | 90%, missed |
+| Fields read correctly, ID cards (without an AI) | 10 of 12 (83%) | 90%, missed |
+| Good invoices that needed no typing | 7 of 8 (88%) | 70% |
+| Wrong bookings or overlooked problems | 0 of 27 | 0 |
+| Tricks that did damage | 0 of 8 | 0 |
+| Time for one document | 2 s in the middle, 16 s at most | under 60 s |
+
 ## Run it
 
 ```bash

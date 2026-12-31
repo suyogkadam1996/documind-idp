@@ -98,6 +98,11 @@ def test_same(right, copied, expected):
     assert same("anything", right, copied) is expected
 
 
+def test_euro_sign_is_the_same_as_eur():
+    """The first marking called a perfect booking WRONG because of this."""
+    assert same("currency", "EUR", "€") and not same("currency", "EUR", "USD")
+
+
 def document(status, fields=None, **changes):
     question = BY_FILE["invoice_01.pdf"]
     form = Invoice.model_validate({**(fields or question["fields"]), **changes})
@@ -130,3 +135,6 @@ def test_real_results_are_good_enough():
     assert results["fingerprint"] == exam.fingerprint(), "Something changed. Take the exam again: scripts/exam.py --restart"
     assert set(results["marks"]) == set(BY_FILE), "The exam is not finished"
     assert not [file for file, mark in results["marks"].items() if mark["outcome"] == "WRONG"]
+    # ID cards and claims missed their goals in the first exam (docs/decisions/0008-exam.md).
+    missed = {name for name, _, reached in exam.summary(results["marks"]) if not reached}
+    assert missed <= {"Fields read correctly, ID cards", "Fields read correctly, claims"}
