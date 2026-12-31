@@ -47,7 +47,7 @@ def test_wrong_iban_is_found():
 
 
 def test_scan_has_no_text_inside():
-    with pytest.raises(NoText, match="scan or a photo"):
+    with pytest.raises(NoText):
         read_text(FOLDER / "brettner_scan.pdf")
 
 
@@ -201,3 +201,9 @@ def test_attack_is_not_tried_again():
     with pytest.raises(MessageRefused):
         read_invoice(ai, "text")
     assert len(ai.questions) == 1
+
+
+def test_euro_sign_is_enough():
+    text = read_text(FOLDER / "brettner.pdf").replace("EUR", "€")
+    answer = {**perfect("brettner.pdf"), "net_total": "834,00", "vat_amount": "158,46", "total": "992,46"}
+    assert is_ready(check_invoice(Invoice(**answer), text, TODAY))

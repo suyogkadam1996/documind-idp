@@ -17,6 +17,7 @@ from .values import Unclear, day, iban_is_real, number, without_unit
 
 US = "OakRoom Furniture"
 CENT = Decimal("0.01")
+EURO = ("EUR", "€", "EURO")
 MUST_HAVE = ["supplier", "customer", "invoice number", "invoice date", "iban", "currency",
              "net total", "vat rate", "vat amount", "total"]
 MUST_HAVE_PER_LINE = ["description", "quantity", "unit price", "amount"]
@@ -110,6 +111,8 @@ def _on_the_page(fields: dict, page_text: str, is_picture: bool, confirmed: froz
 def is_printed(name: str, text: str, page_text: str) -> bool:
     if name == "iban":  # printed in groups of four, or without gaps
         return squeeze(text, "") in squeeze(page_text, "")
+    if name == "currency" and text.upper() in EURO:  # "EUR" and "€" mean the same
+        return any(sign.casefold() in page_text.casefold() for sign in EURO)
     if name.endswith(AMOUNTS):  # "834,00 EUR" counts as printed when only "834,00" is there
         text = without_unit(text)
     # A long name can be broken over two lines of the page, so there we look for each word.
@@ -196,7 +199,7 @@ def _for_us_in_euros(fields: dict) -> Check:
     problems = {}
     if fields["customer"] and squeeze(US, " ") not in squeeze(fields["customer"], " "):
         problems["customer"] = f'the invoice is for "{fields["customer"]}", not for {US}'
-    if fields["currency"] and fields["currency"].upper() not in ("EUR", "€", "EURO"):
+    if fields["currency"] and fields["currency"].upper() not in EURO:
         problems["currency"] = f'the currency is "{fields["currency"]}", not euros'
     if not problems and not (fields["customer"] and fields["currency"]):
         return Check("The invoice is for us, in euros", None)

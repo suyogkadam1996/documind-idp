@@ -1,0 +1,6 @@
+number,customer,email,article,goods,quantity,unit_price
+SO-2101,Okafor Events,nia@okafor-events.example,"Dining table, solid oak",table,2,415.00
+SO-2102,Gasthof Krone,info@gasthof-krone.example,"Dining chair, solid oak",chair,24,84.55
+SO-2103,Büro Bauer,tim@bauer-buero.example,"Dining chair, solid oak",chair,10,84.55
+SO-2104,Lindner Hof,office@lindner-hof.example,"Dining chair, solid oak",chair,16,84.55
+SO-2105,Lampenladen,shop@lampenladen.example,"Dining chair, solid oak",chair,6,89.00

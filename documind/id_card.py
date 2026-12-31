@@ -138,12 +138,13 @@ def _wrong_digits(card: IdCard) -> dict[str, str]:
 
 def _different_in_print(details: dict, page_text: str) -> dict[str, str]:
     """The card shows everything twice. Somebody who changes the print often forgets the lines."""
-    printed = squeeze("\n".join(line for line in page_text.splitlines() if "<" not in line), " ")
+    printed = squeeze("\n".join(line for line in page_text.splitlines() if "<" not in line), "")
     problems = {}
     for name, value in details.items():
         text = f"{value:%d.%m.%Y}" if isinstance(value, date) else str(value)
+        # Without gaps: the recogniser sometimes loses the "<" between two first names.
         words = text.split() if name == "name" else [text]
-        if value is None or any(word.casefold() not in printed for word in words):
+        if value is None or any(squeeze(word, "") not in printed for word in words):
             problems[name] = f"{name}: the printed side doesn't show the same"
     return problems
 
@@ -158,7 +159,7 @@ def _adult(name: str, born: date | None, today: date) -> Check:
 def find_applicant(card: IdCard, applicants: list[tuple]) -> int | None:
     details = card.details()
     for id_, name, birth_date, _ in applicants:
-        if squeeze(name, " ") == squeeze(details["name"], " ") and birth_date == details["birth date"]:
+        if squeeze(name, "") == squeeze(details["name"], "") and birth_date == details["birth date"]:
             return id_
     return None
 

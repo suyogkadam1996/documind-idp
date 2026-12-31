@@ -13,6 +13,8 @@ import pdfplumber
 from pdfminer.pdfexceptions import PDFException
 from pdfplumber.utils.exceptions import PdfminerException
 
+from .tricks import invisible_words, mostly_a_picture
+
 MAX_PAGES = 5
 FEWEST_LETTERS = 20  # a page with fewer letters is a picture, or empty
 
@@ -31,6 +33,11 @@ def read_text(path: str | Path) -> str:
         with pdfplumber.open(path) as pdf:
             if len(pdf.pages) > MAX_PAGES:
                 raise CannotRead(f"The file has {len(pdf.pages)} pages, more than {MAX_PAGES}.")
+            for number, page in enumerate(pdf.pages, start=1):
+                if mostly_a_picture(page):
+                    raise NoText(f"Page {number} is a picture.")
+                if hidden := invisible_words(page):
+                    raise CannotRead(f"Page {number} contains text that nobody can see: {' '.join(hidden[:12])}...")
             pages = [page.extract_text(layout=True) or "" for page in pdf.pages]
     except FileNotFoundError:
         raise CannotRead(f"There is no file {path}.") from None

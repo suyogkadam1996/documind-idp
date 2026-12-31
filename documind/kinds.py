@@ -24,6 +24,7 @@ from .id_card import IdCard
 from .invoice import Invoice
 from .pdf import CannotRead
 from .reading import Page, find_fields
+from .tricks import order_to_an_ai
 
 ASK_KIND = """What kind of document is this? Answer with JSON only: {"kind": "invoice"}, {"kind": "contract"}
 or {"kind": "other"}.
@@ -57,6 +58,8 @@ class _Answer(BaseModel):
 
 def recognise(page: Page, connect: Callable) -> Kind:
     """ID cards are recognised first and by code, so their text never reaches an AI."""
+    if order := order_to_an_ai(page.text):
+        raise CannotRead(f'A text on it speaks to an AI instead of to us: "{order}"')
     if id_card.is_id_card(page.text) and not page.mail:
         return ID_CARD
     if page.mail:
@@ -112,6 +115,8 @@ def _read_claim(page: Page, connect: Callable) -> Claim:
     def refuse(text: str):
         if id_card.is_id_card(text):
             raise Refused("An ID card is attached. It must not go to an AI, so the email was not kept.")
+        if order := order_to_an_ai(text):
+            raise CannotRead(f'A text on a photo speaks to an AI instead of to us: "{order}"')
     return claim.read_claim(connect, page.mail, refuse)
 
 

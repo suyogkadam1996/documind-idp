@@ -23,6 +23,7 @@ python scripts/documents.py add data/invoices/brettner.pdf # read, check, book o
 python scripts/documents.py list
 ```
 
+`python scripts/exam.py` takes the exam with 35 unseen documents.
 `python scripts/documents.py --help` shows how to correct, approve and reject.
 
 ## Read more
@@ -35,3 +36,5 @@ python scripts/documents.py list
 - [ADR 0004](docs/decisions/0004-contracts.md): contracts, and clauses the AI overlooks
 - [ADR 0005](docs/decisions/0005-id-cards-without-ai.md): ID cards without an AI
 - [ADR 0006](docs/decisions/0006-damage-claims.md): damage claims with photos and videos
+- [ADR 0007](docs/decisions/0007-tricks.md): invisible text, and orders to an AI
+- [ADR 0008](docs/decisions/0008-exam.md): the exam
