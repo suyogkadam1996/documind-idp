@@ -6,7 +6,7 @@ Built for the accounts team of **OakRoom Furniture**, a fictional shop. All comp
 
 ## Try it in 1 minute
 
-The live demo is being set up.
+**Live demo: https://documind-oakroom.streamlit.app** (after a quiet time, it needs a minute or two to wake up)
 
 1. Click **Sign in as Petra** (finance), leave the first invoice selected and click **Let it arrive**. It is booked without typing.
 2. Let **The same supplier, another bank account** arrive. See the red mark, and try to approve it.
