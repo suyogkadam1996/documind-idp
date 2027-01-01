@@ -10,6 +10,7 @@ contract or an ID card is written in documind/kinds.py.
 
 import hashlib
 import json
+import tempfile
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -58,10 +59,22 @@ def add(conn, path: str | Path, connect: Callable) -> tuple[Document, bool]:
         file = Path(path).read_bytes()
     except OSError as error:
         raise NotPossible(f"Can't open {path}.") from error
+    return _add(conn, Path(path), file, connect)
+
+
+def add_file(conn, file_name: str, content: bytes, connect: Callable) -> tuple[Document, bool]:
+    """The same for a file that is not on this computer, for example from the web app or the cloud."""
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / Path(file_name).name  # the ending tells what kind of file it is
+        path.write_bytes(content)
+        return _add(conn, path, content, connect)
+
+
+def _add(conn, path: Path, file: bytes, connect: Callable) -> tuple[Document, bool]:
     fingerprint = hashlib.sha256(file).hexdigest()
     created = conn.execute(
         "INSERT INTO documents (file_name, file, fingerprint) VALUES (%s, %s, %s)"
-        " ON CONFLICT (fingerprint) DO NOTHING RETURNING id", (Path(path).name, file, fingerprint)).fetchone()
+        " ON CONFLICT (fingerprint) DO NOTHING RETURNING id", (path.name, file, fingerprint)).fetchone()
     id_ = (created or conn.execute("SELECT id FROM documents WHERE fingerprint = %s", (fingerprint,)).fetchone())[0]
     if find(conn, id_).status != "new":
         return find(conn, id_), True
@@ -170,6 +183,17 @@ def all_documents(conn) -> list[Document]:
 def decisions(conn, id_: int) -> list[tuple]:
     return conn.execute("SELECT at, who, action, note FROM decisions WHERE document_id = %s ORDER BY id",
                         (id_,)).fetchall()
+
+
+def all_decisions(conn) -> list[tuple]:
+    """Everything that was decided, the newest first."""
+    return conn.execute("SELECT at, document_id, who, action, note FROM decisions ORDER BY id DESC").fetchall()
+
+
+def file_of(conn, id_: int) -> bytes | None:
+    """The file as it arrived. None: it was an ID card and is deleted."""
+    row = conn.execute("SELECT file FROM documents WHERE id = %s", (id_,)).fetchone()
+    return row and row[0]
 
 
 def bookings(conn) -> list[tuple]:

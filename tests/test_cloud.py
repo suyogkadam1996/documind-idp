@@ -104,7 +104,7 @@ def test_worker_stops_before_deleting_the_message(cloud, conn, monkeypatch):
 def test_refused_file_is_deleted_from_the_bucket(cloud, conn, monkeypatch):
     def refuse(*_):
         raise inbox.NotPossible("we may not keep it")
-    monkeypatch.setattr(inbox, "add", refuse)
+    monkeypatch.setattr(inbox, "add_file", refuse)
     cloud.upload(ROOT / "data" / "ids" / "clara.jpg")
     assert any(line.startswith("REFUSED clara.jpg") for line in work(cloud, conn, off))
     assert files_left(cloud) == 0 and cloud.waiting()["failed"] == 0

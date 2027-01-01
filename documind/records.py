@@ -29,31 +29,33 @@ SECOND = "The order has no other invoice"
 A_PERSON_MAY_ALLOW = {ORDER, AMOUNT, SECOND}
 
 
-def prepare(conn: psycopg.Connection, folder: Path = FILES):
+def prepare(conn: psycopg.Connection, *folders: Path):
     """Create the tables and load everything we know from the CSV files. All or nothing."""
     with conn.transaction():
         for file in sorted((PROJECT / "db").glob("*.sql")):
             conn.execute(file.read_text(encoding="utf-8"))
-        for row in _rows(folder / "suppliers.csv"):
-            conn.execute("INSERT INTO suppliers (name, iban) VALUES (%(name)s, %(iban)s)"
-                         " ON CONFLICT (name) DO UPDATE SET iban = excluded.iban", row)
-        for row in _rows(folder / "orders.csv"):
-            conn.execute(
-                "INSERT INTO orders VALUES (%(our_reference)s, %(supplier_order_no)s,"
-                " (SELECT id FROM suppliers WHERE name = %(supplier)s), %(net_total)s)"
-                " ON CONFLICT (our_reference) DO UPDATE SET net_total = excluded.net_total,"
-                " supplier_order_no = excluded.supplier_order_no, supplier_id = excluded.supplier_id", row)
-        for row in _rows(folder / "contract_rules.csv"):
-            conn.execute("INSERT INTO contract_rules VALUES (%(rule)s, %(most)s)"
-                         " ON CONFLICT (rule) DO UPDATE SET most = excluded.most", row)
-        for row in _rows(folder / "applicants.csv"):
-            conn.execute("INSERT INTO applicants (name, birth_date, company) VALUES (%(name)s, %(birth_date)s,"
-                         " %(company)s) ON CONFLICT (name, birth_date) DO UPDATE SET company = excluded.company", row)
-        for row in _rows(folder / "sales_orders.csv"):
-            conn.execute("INSERT INTO sales_orders VALUES (%(number)s, %(customer)s, %(email)s, %(article)s, %(goods)s,"
-                         " %(quantity)s, %(unit_price)s) ON CONFLICT (number) DO UPDATE SET customer = excluded.customer,"
-                         " email = excluded.email, article = excluded.article, goods = excluded.goods,"
-                         " quantity = excluded.quantity, unit_price = excluded.unit_price", row)
+        for folder in folders or (FILES,):
+            _load(conn, folder)
+
+
+def _load(conn: psycopg.Connection, folder: Path):
+    # executemany sends all rows of a file together: an online database can be far away.
+    load = conn.cursor().executemany
+    load("INSERT INTO suppliers (name, iban) VALUES (%(name)s, %(iban)s)"
+         " ON CONFLICT (name) DO UPDATE SET iban = excluded.iban", _rows(folder / "suppliers.csv"))
+    load("INSERT INTO orders VALUES (%(our_reference)s, %(supplier_order_no)s,"
+         " (SELECT id FROM suppliers WHERE name = %(supplier)s), %(net_total)s)"
+         " ON CONFLICT (our_reference) DO UPDATE SET net_total = excluded.net_total,"
+         " supplier_order_no = excluded.supplier_order_no, supplier_id = excluded.supplier_id",
+         _rows(folder / "orders.csv"))
+    load("INSERT INTO contract_rules VALUES (%(rule)s, %(most)s)"
+         " ON CONFLICT (rule) DO UPDATE SET most = excluded.most", _rows(folder / "contract_rules.csv"))
+    load("INSERT INTO applicants (name, birth_date, company) VALUES (%(name)s, %(birth_date)s, %(company)s)"
+         " ON CONFLICT (name, birth_date) DO UPDATE SET company = excluded.company", _rows(folder / "applicants.csv"))
+    load("INSERT INTO sales_orders VALUES (%(number)s, %(customer)s, %(email)s, %(article)s, %(goods)s,"
+         " %(quantity)s, %(unit_price)s) ON CONFLICT (number) DO UPDATE SET customer = excluded.customer,"
+         " email = excluded.email, article = excluded.article, goods = excluded.goods,"
+         " quantity = excluded.quantity, unit_price = excluded.unit_price", _rows(folder / "sales_orders.csv"))
 
 
 def _rows(file: Path) -> list[dict]:

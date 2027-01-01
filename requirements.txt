@@ -12,6 +12,13 @@ onnxruntime==1.32.0
 reportlab==5.2.0
 # The mailbox in the cloud (AWS).
 boto3==1.45.11
+# The web app. The last five are for Sentinel, which the web app starts online (documind/gateway.py).
+streamlit==1.69.0
+fastapi==0.168.5
+uvicorn==0.58.0
+psycopg-pool==3.3.4
+PyYAML==6.0.5
+httpx==0.29.0
 # Tests
 moto[s3,sqs]==5.2.7
 pytest==9.2.0

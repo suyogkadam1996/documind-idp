@@ -11,7 +11,6 @@ document can be handled twice, but never get lost. Twice is harmless: the databa
 import json
 import os
 import re
-import tempfile
 import uuid
 from collections.abc import Callable
 from pathlib import Path
@@ -87,14 +86,11 @@ class Cloud:
             if error.response["Error"]["Code"] in ("NoSuchKey", "404"):
                 return f"{name}: was already handled"  # we stopped between deleting the file and the message
             raise
-        with tempfile.TemporaryDirectory() as folder:
-            path = Path(folder) / name  # the ending tells what kind of file it is
-            path.write_bytes(content)
-            try:
-                document, known = inbox.add(conn, path, connect)
-                result = f"{document.id} {document.status.upper()} {name}" + (" (was already here)" if known else "")
-            except inbox.NotPossible as problem:  # for example a real ID card: we may not keep it
-                result = f"REFUSED {name}: {problem}"
+        try:
+            document, known = inbox.add_file(conn, name, content, connect)
+            result = f"{document.id} {document.status.upper()} {name}" + (" (was already here)" if known else "")
+        except inbox.NotPossible as problem:  # for example a real ID card: we may not keep it
+            result = f"REFUSED {name}: {problem}"
         # Now it is safe in the database (or refused). The bucket is only a mailbox, not an archive.
         self.s3.delete_object(Bucket=self.bucket, Key=key)
         return result
