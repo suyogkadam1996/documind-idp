@@ -10,5 +10,8 @@ rapidocr==3.10.1
 onnxruntime==1.32.0
 # Draws the made-up example invoices (scripts/make_invoices.py).
 reportlab==5.2.0
+# The mailbox in the cloud (AWS).
+boto3==1.45.11
 # Tests
+moto[s3,sqs]==5.2.7
 pytest==9.2.0

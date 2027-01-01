@@ -3,3 +3,9 @@ __pycache__/
 .venv/
 .env
 *.zip
+
+# Terraform: the notebook of what was built can contain secrets
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars

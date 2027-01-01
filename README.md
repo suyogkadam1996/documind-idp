@@ -55,3 +55,5 @@ python scripts/documents.py list
 - [ADR 0006](docs/decisions/0006-damage-claims.md): damage claims with photos and videos
 - [ADR 0007](docs/decisions/0007-tricks.md): invisible text, and orders to an AI
 - [ADR 0008](docs/decisions/0008-exam.md): the exam
+- [ADR 0009](docs/decisions/0009-cloud-mailbox.md): the mailbox in the cloud, built with
+  [Terraform](infra/README.md)
